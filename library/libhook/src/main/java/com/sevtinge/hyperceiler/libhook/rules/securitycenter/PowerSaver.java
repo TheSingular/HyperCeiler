@@ -18,6 +18,7 @@
  */
 package com.sevtinge.hyperceiler.libhook.rules.securitycenter;
 
+import com.sevtinge.hyperceiler.common.log.XposedLog;
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
 import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.dexkit.DexKit;
@@ -49,6 +50,11 @@ public class PowerSaver extends BaseHook {
                 return methodData;
             }
         });
+        if (method == null) {
+            XposedLog.w(TAG, getPackageName(), "Skip hook: HangUpStatue method not found");
+            return;
+        }
+
         hookMethod(method, new IMethodHook() {
             @Override
             public void before(HookParam param) {

@@ -144,12 +144,15 @@ internal object DexKitCacheManager {
         // 缓存未命中，获取原生桥执行查询
         var result: Any? = null
         currentBridge.withBridge { rawBridge ->
-            val baseData: BaseData = try {
+            val baseData: BaseData? = try {
                 iDexKit.dexkit(rawBridge)
             } catch (e: ReflectiveOperationException) {
                 throw RuntimeException(e)
             }
-            result = resolveAndCache(baseData, key, classLoader)
+            // 查询无匹配时返回 null，交由 requiredMember() 等调用方报告
+            if (baseData != null) {
+                result = resolveAndCache(baseData, key, classLoader)
+            }
         }
 
         return result as T
