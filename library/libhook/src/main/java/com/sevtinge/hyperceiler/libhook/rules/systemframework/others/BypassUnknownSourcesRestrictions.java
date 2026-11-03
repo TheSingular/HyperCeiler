@@ -19,6 +19,7 @@
 
 package com.sevtinge.hyperceiler.libhook.rules.systemframework.others;
 
+import com.sevtinge.hyperceiler.common.log.XposedLog;
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
 
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
@@ -43,7 +44,7 @@ public class BypassUnknownSourcesRestrictions extends BaseHook {
         }*/
 
         // Hook 掉未知来源权限检查，一律返回有
-        findAndHookMethod("com.android.server.appop.AppOpsService", "noteOperation", int.class, int.class, String.class, String.class, boolean.class, String.class, boolean.class, new IMethodHook() {
+        guard("AppOpsService.noteOperation", () -> findAndHookMethod("com.android.server.appop.AppOpsService", "noteOperation", int.class, int.class, String.class, String.class, boolean.class, String.class, boolean.class, new IMethodHook() {
             @Override
             public void after(HookParam param) {
                 if ((Integer) param.getArgs()[0] == 66) {
@@ -52,23 +53,36 @@ public class BypassUnknownSourcesRestrictions extends BaseHook {
                     setIntField(param.getResult(), "mOpMode", 0);
                 }
             }
-        });
+        }));
 
         // 以免智障程序自己检查是否有这个权限，然后跑来申请
+        if (!hookCanRequestPackageInstalls("com.android.server.pm.IPackageManagerBase")) {
+            hookCanRequestPackageInstalls("com.android.server.pm.PackageManagerService");
+        }
+    }
+
+    // The two hooks target independent methods, so a failure in one must not skip the other.
+    private void guard(String what, ThrowableRunnable action) {
         try {
-            findAndHookMethod("com.android.server.pm.IPackageManagerBase", "canRequestPackageInstalls", String.class, int.class, new IMethodHook() {
-                @Override
-                public void after(HookParam param) {
-                    param.setResult(true);
-                }
-            });
+            action.run();
         } catch (Throwable t) {
-            findAndHookMethod("com.android.server.pm.PackageManagerService", "canRequestPackageInstalls", String.class, int.class, new IMethodHook() {
+            XposedLog.e(TAG, getPackageName(), "Hook Failed in " + what + ": ", t);
+        }
+    }
+
+    // findAndHookMethod() returns null instead of throwing when the class is missing,
+    // so the result decides whether the fallback class is needed.
+    private boolean hookCanRequestPackageInstalls(String className) {
+        try {
+            return findAndHookMethod(className, "canRequestPackageInstalls", String.class, int.class, new IMethodHook() {
                 @Override
                 public void after(HookParam param) {
                     param.setResult(true);
                 }
-            });
+            }) != null;
+        } catch (Throwable t) {
+            XposedLog.w(TAG, getPackageName(), "Skip " + className + ".canRequestPackageInstalls: " + t);
+            return false;
         }
     }
 }
