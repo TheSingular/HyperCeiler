@@ -25,6 +25,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.media.AudioManager;
 
+import com.sevtinge.hyperceiler.common.log.XposedLog;
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge;
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
 import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
@@ -38,10 +39,7 @@ public class VolumeDisableSafe extends BaseHook {
 
     @Override
     public void init() {
-        Class<?> SoundDoseHelperStub = findClass("com.android.server.audio.SoundDoseHelperStubImpl");
-        Class<?> SoundDoseHelper = findClass("com.android.server.audio.SoundDoseHelper");
-
-        findAndHookMethod(SoundDoseHelperStub, "updateSafeMediaVolumeIndex", int.class, new IMethodHook() {
+        guard("SoundDoseHelperStubImpl.updateSafeMediaVolumeIndex", () -> findAndHookMethod("com.android.server.audio.SoundDoseHelperStubImpl", "updateSafeMediaVolumeIndex", int.class, new IMethodHook() {
             @Override
             public void before(HookParam param) {
                 if (mode == 1) {
@@ -50,9 +48,9 @@ public class VolumeDisableSafe extends BaseHook {
                 }
                 if (isHeadsetOn) param.setResult(2147483646);
             }
-        });
+        }));
 
-        findAndHookMethod(SoundDoseHelper, "safeMediaVolumeIndex", int.class, new IMethodHook() {
+        guard("SoundDoseHelper.safeMediaVolumeIndex", () -> findAndHookMethod("com.android.server.audio.SoundDoseHelper", "safeMediaVolumeIndex", int.class, new IMethodHook() {
             @Override
             public void before(HookParam param) {
                 if (mode == 1) {
@@ -61,9 +59,9 @@ public class VolumeDisableSafe extends BaseHook {
                 }
                 if (isHeadsetOn) param.setResult(2147483646);
             }
-        });
+        }));
 
-        hookAllConstructors(SoundDoseHelper, new IMethodHook() {
+        guard("SoundDoseHelper constructors", () -> hookAllConstructors("com.android.server.audio.SoundDoseHelper", new IMethodHook() {
             @Override
             public void after(HookParam param) {
                 if (mode == 1) {
@@ -76,8 +74,17 @@ public class VolumeDisableSafe extends BaseHook {
                 intentFilter.addAction(AudioManager.ACTION_HEADSET_PLUG);
                 context.registerReceiver(new Listener(), intentFilter, Context.RECEIVER_EXPORTED);
             }
-        });
+        }));
+    }
 
+    // The MIUI stub and the AOSP class are not guaranteed to exist together on every ROM,
+    // so a failing target must only skip its own hook instead of aborting the rest.
+    private void guard(String what, ThrowableRunnable action) {
+        try {
+            action.run();
+        } catch (Throwable t) {
+            XposedLog.e(TAG, getPackageName(), "Hook Failed in " + what + ": ", t);
+        }
     }
 
     private static class Listener extends BroadcastReceiver {
