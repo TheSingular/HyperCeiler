@@ -53,7 +53,7 @@ import java.io.File
  * 再把结果序列化后写回缓存。
  *
  * 线程安全约束：所有公开方法都可以跨线程调用。
- * [findMember] / [findMemberList] 整体同步执行（@Synchronized）
+ * DexKit 2.2.0+ 已支持同桥并发访问，框架层会在 Hook 初始化阶段自动并行调度。
  * 生命周期方法（[init] / [releaseBridge] / [clearAllCache]）使用内部锁保护状态。
  *
  * @author Ling Qiqi
@@ -64,6 +64,7 @@ internal object DexKitCacheManager {
     private const val TAG_DEFAULT = "DexKit"
     private const val DEXKIT_CACHE_DIR = "hyperceiler"
     private const val DEXKIT_CACHE_FILE = "dexkit_cache.json"
+    private const val NOT_FOUND_SENTINEL = "__DEXKIT_NOT_FOUND__"
 
     private val lock = Any()
 
@@ -82,14 +83,17 @@ internal object DexKitCacheManager {
     @Volatile
     private var cacheInitialized = false
 
+    @Volatile
+    private var nativeLibLoaded = false
+
     // ======================== 生命周期 ========================
 
     /**
      * 准备 DexKit 会话。
      *
      * 必须在任何 [findMember] / [findMemberList] 调用之前执行。
-     * 每个进程首次初始化时注册 [JsonFileCache] 到 [DexKitCacheBridge]，
-     * 然后为当前目标应用创建一个 [RecyclableBridge]。
+     * 每个进程首次初始化时只准备本地 [JsonFileCache]；
+     * 仅在缓存未命中时再延迟加载 libdexkit.so 与原生桥。
      */
     fun init(param: PackageReadyParam, tag: String) {
         synchronized(lock) {
@@ -98,22 +102,14 @@ internal object DexKitCacheManager {
 
             val appInfo = param.applicationInfo
 
-            // 初始化 CacheBridge 缓存（每个进程只做一次）
+            // 初始化本地 JSON 缓存（每个进程只做一次）；仅在缓存未命中时再延迟加载 libdexkit.so 与原生桥
             if (!cacheInitialized) {
-                System.loadLibrary("dexkit")
-
                 val jsonCache = createJsonFileCache(appInfo, param)
-                try {
-                    DexKitCacheBridge.init(jsonCache)
-                } catch (_: IllegalStateException) {
-                    // 当前进程里已经初始化过，直接复用即可
-                }
                 cache = jsonCache
                 cacheInitialized = true
             }
 
-            // 创建或复用 RecyclableBridge
-            bridge = createRecyclableBridge(appInfo, param.classLoader)
+            bridge = null
 
             XposedLog.d(this.tag, "DexKitCacheManager initialized for ${param.packageName}")
         }
@@ -123,25 +119,24 @@ internal object DexKitCacheManager {
      * 查找单个成员（Method / Field / Class），并带缓存支持。
      *
      * 缓存命中时：从 JSON 反序列化并结合 classLoader 解析，不创建原生桥。
-     * 缓存未命中时：获取原生桥，执行 [iDexKit]，然后序列化并写入缓存。
-     *
-     * 整个方法同步执行：DexKit 内部使用多线程 native 扫描，
-     * 同一个桥并发调用会导致线程争抢，性能急剧恶化。
+     * 缓存未命中时：获取原生桥，执行 [iDexKit]，然后序列化并写入缓存（无匹配时写入负缓存）。
      */
-    @Synchronized
     @Suppress("UNCHECKED_CAST")
     fun <T> findMember(key: String, iDexKit: IDexKit): T {
         val currentParam = param ?: throw IllegalStateException("DexKit not ready")
         val classLoader = currentParam.classLoader
-        val currentBridge = bridge ?: throw IllegalStateException("DexKit not initialized")
 
         // 缓存 key 不带前缀，由 strings / lists 分组隐式区分
         // 先尝试命中内存缓存，命中时不创建原生桥
         cache?.getString(key, null)?.let { cached ->
+            if (cached == NOT_FOUND_SENTINEL) {
+                return null as T
+            }
             return deserializeAndResolve(cached, classLoader) as T
         }
 
-        // 缓存未命中，获取原生桥执行查询
+        // 缓存未命中，延迟加载 libdexkit.so 并获取原生桥执行查询
+        val currentBridge = getOrCreateBridge(currentParam)
         var result: Any? = null
         currentBridge.withBridge { rawBridge ->
             val baseData: BaseData? = try {
@@ -149,8 +144,10 @@ internal object DexKitCacheManager {
             } catch (e: ReflectiveOperationException) {
                 throw RuntimeException(e)
             }
-            // 查询无匹配时返回 null，交由 requiredMember() 等调用方报告
-            if (baseData != null) {
+            // 查询无匹配时写入负缓存并返回 null，避免每次冷启动都重新加载 libdexkit.so 扫描 APK
+            if (baseData == null) {
+                cache?.putString(key, NOT_FOUND_SENTINEL)
+            } else {
                 result = resolveAndCache(baseData, key, classLoader)
             }
         }
@@ -160,15 +157,11 @@ internal object DexKitCacheManager {
 
     /**
      * 查找成员列表，并带缓存支持。
-     *
-     * 同步约束同 [findMember]。
      */
-    @Synchronized
     @Suppress("UNCHECKED_CAST")
     fun <T> findMemberList(key: String, iDexKitList: IDexKitList): List<T> {
         val currentParam = param ?: throw IllegalStateException("DexKit not ready")
         val classLoader = currentParam.classLoader
-        val currentBridge = bridge ?: throw IllegalStateException("DexKit not initialized")
 
         // 缓存 key 不带前缀，由 strings / lists 分组隐式区分
         // 先尝试命中缓存
@@ -176,7 +169,8 @@ internal object DexKitCacheManager {
             return cachedList.map { deserializeAndResolve(it, classLoader) as T }
         }
 
-        // 缓存未命中，获取原生桥执行查询
+        // 缓存未命中，延迟加载 libdexkit.so 并获取原生桥执行查询
+        val currentBridge = getOrCreateBridge(currentParam)
         val resultList = mutableListOf<T>()
         currentBridge.withBridge { rawBridge ->
             val baseDataList = try {
@@ -222,6 +216,25 @@ internal object DexKitCacheManager {
         }
     }
 
+    private fun getOrCreateBridge(currentParam: PackageReadyParam): RecyclableBridge {
+        bridge?.let { return it }
+        synchronized(lock) {
+            bridge?.let { return it }
+            val appInfo = currentParam.applicationInfo
+            if (!nativeLibLoaded) {
+                System.loadLibrary("dexkit")
+                val jsonCache = cache ?: createJsonFileCache(appInfo, currentParam).also { cache = it }
+                try {
+                    DexKitCacheBridge.init(jsonCache)
+                } catch (_: IllegalStateException) {
+                    // 当前进程里已经初始化过，直接复用即可
+                }
+                nativeLibLoaded = true
+            }
+            return createRecyclableBridge(appInfo, currentParam.classLoader).also { bridge = it }
+        }
+    }
+
     /**
      * 通过 [DexKitCacheBridge] 清空全部 DexKit 缓存。
      *
@@ -230,7 +243,11 @@ internal object DexKitCacheManager {
     fun clearAllCache() {
         synchronized(lock) {
             if (cacheInitialized) {
-                DexKitCacheBridge.clearAllCache()
+                if (nativeLibLoaded) {
+                    DexKitCacheBridge.clearAllCache()
+                } else {
+                    cache?.clearAll()
+                }
                 cache?.flush()
             }
         }

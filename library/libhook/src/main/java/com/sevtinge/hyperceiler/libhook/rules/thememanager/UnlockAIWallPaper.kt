@@ -26,12 +26,10 @@ import java.lang.reflect.Method
 object UnlockAIWallPaper : BaseHook() {
     override fun useDexKit() = true
 
+    private var deviceChecks: List<Method> = emptyList()
+
     override fun initDexKit(): Boolean {
-        unlock
-        return true
-    }
-    private val unlock by lazy {
-        requiredMember("wallpaper") { dexKitBridge ->
+        deviceChecks = optionalMemberList("wallpaper") { dexKitBridge ->
             dexKitBridge.findClass {
                 matcher {
                     addUsingString("enable_video_depth", StringMatchType.Contains)
@@ -41,14 +39,16 @@ object UnlockAIWallPaper : BaseHook() {
                     addInvoke("Ljava/util/Set;->contains(Ljava/lang/Object;)Z")
                     returnType = "boolean"
                 }
-            }.single()
-        } as Method
+            }
+        }
+        return deviceChecks.isNotEmpty()
     }
 
     override fun init() {
-        unlock.createHook {
-            returnConstant(true)
+        deviceChecks.forEach { method ->
+            method.createHook {
+                returnConstant(true)
+            }
         }
     }
 }
-

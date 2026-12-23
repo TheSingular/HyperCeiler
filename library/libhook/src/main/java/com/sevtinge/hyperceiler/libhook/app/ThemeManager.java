@@ -32,8 +32,11 @@ public class ThemeManager extends BaseLoad {
 
     @Override
     public void onPackageLoaded() {
-        initHook(new AllowThirdTheme(), PrefsBridge.getBoolean("system_framework_allow_third_theme"));
+        // 非 DexKit 规则
         initHook(new DisableThemeAdNew(), PrefsBridge.getBoolean("various_theme_disable_ads"));
+
+        // DexKit 规则（集中入队，统一并行解析）
+        initHook(new AllowThirdTheme(), PrefsBridge.getBoolean("system_framework_allow_third_theme"));
         initHook(new AllowDownloadMore(), PrefsBridge.getBoolean("theme_manager_allow_download_more"));
         initHook(UnlockAIWallPaper.INSTANCE, PrefsBridge.getBoolean("theme_manager_unlock_ai_wallpaper"));
     }

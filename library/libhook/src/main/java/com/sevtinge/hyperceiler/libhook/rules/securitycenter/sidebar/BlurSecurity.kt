@@ -47,8 +47,21 @@ import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createHook
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.hookAllConstructors
 import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook
 import java.lang.reflect.Method
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 object BlurSecurity : BaseHook() {
+    @Volatile
+    private var topLineBgIdsInitialized = false
+
+    @Volatile
+    private var videoBoxTopLineBgId = 0
+
+    @Volatile
+    private var gameTurboTopLineBgId = 0
+
+    private val lottieHooked = AtomicBoolean(false)
+    private val hookedAdapterClasses = ConcurrentHashMap.newKeySet<Class<*>>()
     override fun useDexKit() = true
 
     override fun initDexKit(): Boolean {
@@ -89,13 +102,37 @@ object BlurSecurity : BaseHook() {
     // keepList 列表内元素及其子元素不会反色
     private val keepColorList = arrayOf("rv_information")
 
-    private val lottieAnimation by lazy<Method> {
-        requiredMember("BlurSecurity1") {
+    private fun findInnerViewClassByShape(): Class<*>? = sequenceOf(
+        "com.miui.gamebooster.videobox.view.c",
+        "b8.c",
+    ).mapNotNull { findClassIfExists(it) }.firstOrNull { clazz ->
+        hasInnerViewShape(clazz)
+    }
+
+    private fun hasInnerViewShape(clazz: Class<*>): Boolean {
+        val methodOk = clazz.declaredMethods.any { method ->
+            method.name == "a" && method.parameterTypes.size == 3 &&
+                Context::class.java.isAssignableFrom(method.parameterTypes[0]) &&
+                AttributeSet::class.java.isAssignableFrom(method.parameterTypes[1]) &&
+                isIntLike(method.parameterTypes[2])
+        }
+        val fieldOk = clazz.declaredFields.any { field ->
+            field.name == "h" && isIntLike(field.type)
+        }
+        return methodOk && fieldOk
+    }
+
+    private fun isIntLike(type: Class<*>): Boolean =
+        type == Int::class.javaPrimitiveType || type == Integer::class.java
+
+    private val lottieAnimation by lazy<Method?> {
+        optionalMember("BlurSecurity1") {
             it.findMethod {
+                searchPackages = listOf("com.miui.gamebooster.windowmanager.newbox")
                 matcher {
                     addUsingString("game_turbo_box_mode_change")
                 }
-            }.single()
+            }.singleOrNull()
         }
     }
 
@@ -129,50 +166,52 @@ object BlurSecurity : BaseHook() {
         dockLayoutClass.hookAllConstructors {
             after { param ->
                 val view = param.thisObject as View
-                view.addOnAttachStateChangeListener(
-                    object :
-                        View.OnAttachStateChangeListener {
-                        override fun onViewAttachedToWindow(view: View) {
-                            setBlurBg(view)
-                        }
+                val listener = object : View.OnAttachStateChangeListener {
+                    override fun onViewAttachedToWindow(view: View) {
+                        setBlurBg(view)
+                    }
 
-                        override fun onViewDetachedFromWindow(view: View) {
-                            clearBlurBg(view)
-                        }
-                    })
+                    override fun onViewDetachedFromWindow(view: View) {
+                        clearBlurBg(view)
+                    }
+                }
+                view.addOnAttachStateChangeListener(listener)
             }
         }
 
         // 工具箱主体(这里只处理视频/会议/通话工具箱)
         findAndHookMethod(turboLayoutClass, "getTargetBox", object : IMethodHook {
             override fun after(param: HookParam) {
-                val targetBox: View? = param.result as View?
-                targetBox?.addOnAttachStateChangeListener(
-                    object : View.OnAttachStateChangeListener {
-                        override fun onViewAttachedToWindow(view: View) {
-                            val mainContent: View? = (view as ViewGroup).getChildAt(0)
-                            if (mainContent != null) {
-                                /**
-                                 * 视频/会议/通话工具箱 ID 为 main_content
-                                 * 游戏工具箱无 ID, 但不要在此操作游戏工具箱
-                                 * 因为会导致游戏工具箱主体扩展时本该透明的区域却设置了背景, 例如“亮度”
-                                 */
-                                if (mainContent.id != View.NO_ID) {
-                                    mainContent.background = null
-                                    setBlurBg(view)
+                val targetBox = param.result as? View ?: return
+                if (getAdditionalInstanceField(targetBox, "hc_blur_target_box_attached") == true) {
+                    return
+                }
+                setAdditionalInstanceField(targetBox, "hc_blur_target_box_attached", true)
+                val listener = object : View.OnAttachStateChangeListener {
+                    override fun onViewAttachedToWindow(view: View) {
+                        val mainContent: View? = (view as ViewGroup).getChildAt(0)
+                        if (mainContent != null) {
+                            /**
+                             * 视频/会议/通话工具箱 ID 为 main_content
+                             * 游戏工具箱无 ID, 但不要在此操作游戏工具箱
+                             * 因为会导致游戏工具箱主体扩展时本该透明的区域却设置了背景, 例如“亮度”
+                             */
+                            if (mainContent.id != View.NO_ID) {
+                                mainContent.background = null
+                                setBlurBg(view)
 
-                                    if (shouldInvertColor && isInvertColor) {
-                                        invertViewColor(view)
-                                    }
+                                if (shouldInvertColor && isInvertColor) {
+                                    invertViewColor(view)
                                 }
                             }
                         }
-
-                        override fun onViewDetachedFromWindow(view: View) {
-                            clearBlurBg(view)
-                        }
                     }
-                )
+
+                    override fun onViewDetachedFromWindow(view: View) {
+                        clearBlurBg(view)
+                    }
+                }
+                targetBox.addOnAttachStateChangeListener(listener)
             }
         })
 
@@ -183,38 +222,39 @@ object BlurSecurity : BaseHook() {
         com.sevtinge.hyperceiler.libhook.base.BaseHook.hookAllConstructors(newToolBoxTopViewClass, object : IMethodHook {
             override fun after(param: HookParam) {
                 val view = param.thisObject as View
-                view.addOnAttachStateChangeListener(
-                    object : View.OnAttachStateChangeListener {
-                        override fun onViewAttachedToWindow(view: View) {
-                            val viewParent = view.parent as ViewGroup
-                            val gameContentLayout = viewParent.parent as ViewGroup
-                            setBlurBg(gameContentLayout)
-                            if (shouldInvertColor && isInvertColor) {
-                                invertViewColor(gameContentLayout)
+                val listener = object : View.OnAttachStateChangeListener {
+                    override fun onViewAttachedToWindow(view: View) {
+                        val viewParent = view.parent as ViewGroup
+                        val gameContentLayout = viewParent.parent as ViewGroup
+                        setBlurBg(gameContentLayout)
+                        if (shouldInvertColor && isInvertColor) {
+                            invertViewColor(gameContentLayout)
 
-                                /**
-                                 * 设置 RenderEffect 后会导致文字动画出现问题，故去除动画
-                                 * 暂时把整个动画(包括 lottie 动画和文字动画)去除, 仅去除文字动画可能因版本混淆而 hook 失败
-                                 * 在 40000727 版本号中去除文字动画：
-                                 * com.miui.gamebooster.windowmanager.newbox.NewToolBoxTopView
-                                 * ↳ getPerformanceTextView
-                                 *   ↳ e(boolean)
-                                 */
-                                lottieAnimation.createHook {
+                            /**
+                             * 设置 RenderEffect 后会导致文字动画出现问题，故去除动画
+                             * 暂时把整个动画(包括 lottie 动画和文字动画)去除, 仅去除文字动画可能因版本混淆而 hook 失败
+                             * 在 40000727 版本号中去除文字动画：
+                             * com.miui.gamebooster.windowmanager.newbox.NewToolBoxTopView
+                             * ↳ getPerformanceTextView
+                             *   ↳ e(boolean)
+                             */
+                            if (lottieHooked.compareAndSet(false, true)) {
+                                lottieAnimation?.createHook {
                                     replace {
                                         null
                                     }
                                 }
                             }
                         }
-
-                        override fun onViewDetachedFromWindow(v: View) {
-                            val viewParent = view.parent as ViewGroup
-                            val gameContentLayout = viewParent.parent as ViewGroup
-                            clearBlurBg(gameContentLayout)
-                        }
                     }
-                )
+
+                    override fun onViewDetachedFromWindow(v: View) {
+                        val viewParent = view.parent as ViewGroup
+                        val gameContentLayout = viewParent.parent as ViewGroup
+                        clearBlurBg(gameContentLayout)
+                    }
+                }
+                view.addOnAttachStateChangeListener(listener)
             }
         })
 
@@ -223,14 +263,29 @@ object BlurSecurity : BaseHook() {
             ImageView::class.java,
             object : IMethodHook {
                 override fun after(param: HookParam) {
-                    (param.thisObject as? ImageView?)?.let {
-                        if (it.id != View.NO_ID) {
-                            val id = getId(it)
-                            if (id == "video_box_top_line_bg" || id == "game_turbo_top_line_bg") {
-                                it.setImageDrawable(null)
-                                it.visibility = View.GONE
+                    val view = param.thisObject as? ImageView ?: return
+                    val viewId = view.id
+                    if (viewId == View.NO_ID) return
+                    if (!topLineBgIdsInitialized) {
+                        runCatching {
+                            val pkg = view.context?.packageName
+                            if (pkg == "com.miui.securitycenter") {
+                                val res = view.resources
+                                videoBoxTopLineBgId = res.getIdentifier(
+                                    "video_box_top_line_bg", "id", pkg
+                                )
+                                gameTurboTopLineBgId = res.getIdentifier(
+                                    "game_turbo_top_line_bg", "id", pkg
+                                )
+                                topLineBgIdsInitialized = true
                             }
                         }
+                    }
+                    if ((videoBoxTopLineBgId != 0 && viewId == videoBoxTopLineBgId) ||
+                        (gameTurboTopLineBgId != 0 && viewId == gameTurboTopLineBgId)
+                    ) {
+                        view.setImageDrawable(null)
+                        view.visibility = View.GONE
                     }
                 }
             }
@@ -244,13 +299,10 @@ object BlurSecurity : BaseHook() {
             val srsLevelSeekBarProClass = findClassIfExists(
                 "com.miui.gamebooster.videobox.view.SrsLevelSeekBarPro"
             ) ?: return
-            var srsLevelSeekBarInnerViewClass = findClassIfExists(
-                "com.miui.gamebooster.videobox.view.c"
-            )
+            val srsLevelSeekBarInnerViewClass = findInnerViewClassByShape()
             if (srsLevelSeekBarInnerViewClass == null) {
-                srsLevelSeekBarInnerViewClass = findClassIfExists(
-                    "b8.c"
-                ) ?: return
+                XposedLog.d(TAG, this.lpparam.packageName,
+                    "SrsLevelSeekBarInnerView shape not found, skip its color hook only")
             }
             val videoBoxWhiteList = arrayOf(
                 "miuix.slidingwidget.widget.SlidingButton",
@@ -301,6 +353,7 @@ object BlurSecurity : BaseHook() {
                         val listViewAdapterClassName = listView.adapter.javaClass.name
                         val listViewAdapterInnerClass =
                             findClassIfExists($$"$$listViewAdapterClassName$a") ?: return
+                        if (!hookedAdapterClasses.add(listViewAdapterInnerClass)) return
                         com.sevtinge.hyperceiler.libhook.base.BaseHook.hookAllMethods(
                             listViewAdapterInnerClass,
                             "a",
@@ -375,18 +428,20 @@ object BlurSecurity : BaseHook() {
                 }
             )
 
-            findAndHookMethod(srsLevelSeekBarInnerViewClass, "a", Context::class.java,
-                AttributeSet::class.java, Int::class.java, object : IMethodHook {
-                    override fun after(param: HookParam) {
-                        val bgColorField = srsLevelSeekBarInnerViewClass.getDeclaredField("h")
-                        bgColorField.isAccessible = true
-                        bgColorField.setInt(
-                            param.thisObject,
-                            ColorUtils.addAlphaForColor(Color.WHITE, 150)
-                        )
+            srsLevelSeekBarInnerViewClass?.let { innerViewClass ->
+                findAndHookMethod(innerViewClass, "a", Context::class.java,
+                    AttributeSet::class.java, Int::class.java, object : IMethodHook {
+                        override fun after(param: HookParam) {
+                            val bgColorField = innerViewClass.getDeclaredField("h")
+                            bgColorField.isAccessible = true
+                            bgColorField.setInt(
+                                param.thisObject,
+                                ColorUtils.addAlphaForColor(Color.WHITE, 150)
+                            )
+                        }
                     }
-                }
-            )
+                )
+            }
 
             // 让图标颜色更深一点
             findAndHookMethod(
@@ -524,4 +579,3 @@ object BlurSecurity : BaseHook() {
     }
 
 }
-

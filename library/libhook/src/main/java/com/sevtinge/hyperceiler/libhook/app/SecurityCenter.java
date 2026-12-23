@@ -82,15 +82,40 @@ public class SecurityCenter extends BaseLoad {
 
     @Override
     public void onPackageLoaded() {
-        // 应用管理
+        // 先注册非 DexKit 规则，再集中注册 DexKit 规则，让 BaseLoad 单次并行批量解析所有 DexKit 规则
+        // 应用管理（非 DexKit）
         initHook(new AppDefaultSort(), PrefsBridge.getStringAsInt("security_center_app_default_sort", 0) > 0);
         initHook(new AppRestrict(), PrefsBridge.getBoolean("security_center_app_restrict"));
-        initHook(new AppDisable(), PrefsBridge.getBoolean("security_center_app_disable"));
         initHook(new AppDetails(), PrefsBridge.getBoolean("security_center_app_details"));
-        initHook(DisableReport.INSTANCE, PrefsBridge.getBoolean("security_center_disable_ban"));
-        initHook(new OpenByDefaultSetting(), PrefsBridge.getBoolean("security_center_app_default_setting"));
         initHook(AddAppInfoEntry.INSTANCE, PrefsBridge.getBoolean("security_center_aosp_app_info"));
         initHook(AddAppManagerEntry.INSTANCE, PrefsBridge.getBoolean("security_center_aosp_app_manager"));
+
+        // 隐私保护与其他（非 DexKit）
+        initHook(new AppLockPinScramble(), PrefsBridge.getBoolean("security_center_applock_pin_scramble"));
+        initHook(SimplifyMainFragment.INSTANCE, PrefsBridge.getBoolean("security_center_simplify_home"));
+        initHook(NoLowBatteryWarning.INSTANCE, PrefsBridge.getBoolean("security_center_remove_low_battery_reminder"));
+        initHook(RemoveSIMLockSuccessDialog.INSTANCE, PrefsBridge.getBoolean("security_center_remove_simlock_success_dialog"));
+        initHook(new DisableNetworkAssistantOfflineInfoManager(), PrefsBridge.getBoolean("security_center_disable_offline_info_manager"));
+
+        // 小窗和气泡通知（非 DexKit）
+        initHook(new RemoveConversationBubbleSettingsRestriction(), PrefsBridge.getBoolean("security_center_remove_conversation_bubble_settings_restriction"));
+        boolean unlockSideHideFreeform = PrefsBridge.getBoolean("security_center_unlock_side_hide_freeform");
+        initHook(IsSbnBelongToActiveBubbleApp.INSTANCE, unlockSideHideFreeform);
+        initHook(GetBubbleAppString.INSTANCE, unlockSideHideFreeform);
+
+        // 移除打开应用弹窗（非 DexKit）
+        initHook(new RemoveOpenAppConfirmationPopup(), PrefsBridge.getBoolean("security_center_remove_open_app_confirmation_popup"));
+
+        // 全局侧边栏（非 DexKit）
+        initHook(new NewBoxBlur(), PrefsBridge.getBoolean("security_center_newbox_custom_enable"));
+        initHook(SidebarLineCustom.INSTANCE, PrefsBridge.getBoolean("security_center_sidebar_line_color"));
+        initHook(new AddSideBarExpandReceiver(), PrefsBridge.getBoolean("security_center_hide_sidebar"));
+
+        // ==================== DexKit 规则（集中入队，统一并行解析） ====================
+        // 应用管理
+        initHook(new AppDisable(), PrefsBridge.getBoolean("security_center_app_disable"));
+        initHook(DisableReport.INSTANCE, PrefsBridge.getBoolean("security_center_disable_ban"));
+        initHook(new OpenByDefaultSetting(), PrefsBridge.getBoolean("security_center_app_default_setting"));
 
         // 省电与电池
         initHook(ShowBatteryTemperatureNew.INSTANCE, PrefsBridge.getBoolean("security_center_show_battery_temperature"));
@@ -100,9 +125,9 @@ public class SecurityCenter extends BaseLoad {
         initHook(BatteryHealth.INSTANCE, PrefsBridge.getBoolean("security_center_show_battery_health"));
         initHook(new UnlockLowTempExtEndurance(), PrefsBridge.getBoolean("security_center_battery_unlock_low_temp_ext_endurance"));
         initHook(MoreBatteryInfoNew.INSTANCE, PrefsBridge.getBoolean("secutity_center_battery_show_more_info"));
+        initHook(new PowerConsumptionRanking(), PrefsBridge.getBoolean("security_center_power_consumption_ranking"));
 
         // 隐私保护
-        initHook(new AppLockPinScramble(), PrefsBridge.getBoolean("security_center_applock_pin_scramble"));
         initHook(new HideXOptModeTip(), PrefsBridge.getBoolean("security_center_hide_xopt_mode_tip"));
 
         // 前置摄像助手
@@ -114,26 +139,14 @@ public class SecurityCenter extends BaseLoad {
         // 其他
         initHook(new DisableRootedCheck(), PrefsBridge.getBoolean("security_center_disable_root_check_environment"));
         initHook(new DisableSafepayAutoScan(), PrefsBridge.getBoolean("security_center_disable_safepay_auto_check"));
-        initHook(SimplifyMainFragment.INSTANCE, PrefsBridge.getBoolean("security_center_simplify_home"));
         initHook(new InstallIntercept(), PrefsBridge.getBoolean("security_center_install_intercept"));
         initHook(LockOneHundredPoints.INSTANCE, PrefsBridge.getBoolean("security_center_score"));
         initHook(new SkipCountDownLimit(), PrefsBridge.getBoolean("security_center_skip_count_down_limit"));
         initHook(DisableRootCheck.INSTANCE, PrefsBridge.getBoolean("security_center_disable_root_check"));
         initHook(FuckRiskPkg.INSTANCE, PrefsBridge.getBoolean("security_center_disable_send_malicious_app_notification"));
-        initHook(NoLowBatteryWarning.INSTANCE, PrefsBridge.getBoolean("security_center_remove_low_battery_reminder"));
-        initHook(RemoveSIMLockSuccessDialog.INSTANCE, PrefsBridge.getBoolean("security_center_remove_simlock_success_dialog"));
         initHook(BypassSimLockMiAccountAuth.INSTANCE, PrefsBridge.getBoolean("security_center_bypass_simlock_miaccount_auth"));
         initHook(new BypassAdbInstallVerify(), PrefsBridge.getBoolean("security_center_adb_install_verify"));
         initHook(new UnlockCarSicknessRelief(), PrefsBridge.getBoolean("security_center_unlock_car_sickness"));
-        initHook(new DisableNetworkAssistantOfflineInfoManager(), PrefsBridge.getBoolean("security_center_disable_offline_info_manager"));
-
-        // 小窗和气泡通知
-        initHook(new RemoveConversationBubbleSettingsRestriction(), PrefsBridge.getBoolean("security_center_remove_conversation_bubble_settings_restriction"));
-        initHook(IsSbnBelongToActiveBubbleApp.INSTANCE, PrefsBridge.getBoolean("security_center_unlock_side_hide_freeform"));
-        initHook(GetBubbleAppString.INSTANCE, PrefsBridge.getBoolean("security_center_unlock_side_hide_freeform"));
-
-        // 移除打开应用弹窗
-        initHook(new RemoveOpenAppConfirmationPopup(), PrefsBridge.getBoolean("security_center_remove_open_app_confirmation_popup"));
 
         // 全局侧边栏
         boolean isVideoFunc = PrefsBridge.getBoolean("security_center_unlock_memc") ||
@@ -142,24 +155,15 @@ public class SecurityCenter extends BaseLoad {
 
         initHook(NewPrivacyThumbnailBlur.INSTANCE, PrefsBridge.getBoolean("security_center_privacy_thumbnail_blur"));
         initHook(new PowerSaver(), PrefsBridge.getBoolean("security_center_power_saver"));
-        initHook(new NewBoxBlur(), PrefsBridge.getBoolean("security_center_newbox_custom_enable"));
         initHook(BlurSecurity.INSTANCE, PrefsBridge.getBoolean("se_enable"));
-        initHook(SidebarLineCustom.INSTANCE, PrefsBridge.getBoolean("security_center_sidebar_line_color"));
         initHook(new ScLockApp(), PrefsBridge.getBoolean("system_framework_guided_access_sc"));
         initHook(new RemoveMacroBlackList(), PrefsBridge.getBoolean("security_center_remove_macro_black_list"));
         initHook(RemoveGameToast.INSTANCE, PrefsBridge.getBoolean("security_center_remove_game_toast"));
         initHook(UnlockGunService.INSTANCE, PrefsBridge.getBoolean("security_center_unlock_gun_service"));
         initHook(DisableRemoveScreenHoldOn.INSTANCE, PrefsBridge.getBoolean("security_center_disable_remove_screen_hold_on"));
         initHook(UnlockVideoSomeFunc.INSTANCE, isVideoFunc);
-        initHook(new AddSideBarExpandReceiver(), PrefsBridge.getBoolean("security_center_hide_sidebar"));
         initHook(new VideoDolbyOpen(), PrefsBridge.getBoolean("security_center_dolby_open"));
         initHook(new VBVideoMode(), PrefsBridge.getBoolean("security_center_unlock_new_vb"));
         initHook(new GamePerformanceWildMode(), PrefsBridge.getBoolean("security_center_game_performance_wild_mode"));
-
-        initHook(new PowerConsumptionRanking(), PrefsBridge.getBoolean("security_center_power_consumption_ranking"));
-
-        // reshook
-        initHook(SidebarLineCustom.INSTANCE, PrefsBridge.getBoolean("security_center_sidebar_line_color"));
-
     }
 }
