@@ -18,6 +18,7 @@
 */
 package com.sevtinge.hyperceiler.libhook.rules.thememanager
 
+import com.sevtinge.hyperceiler.common.log.XposedLog
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createHook
 import org.luckypray.dexkit.query.enums.StringMatchType
@@ -27,6 +28,8 @@ object UnlockAIWallPaper : BaseHook() {
     override fun useDexKit() = true
 
     private var deviceChecks: List<Method> = emptyList()
+    private var aiWallpaperGlobal: Method? = null
+    private var videoDepthGlobal: Method? = null
 
     override fun initDexKit(): Boolean {
         // 改动日志 (2026.11.06)：
@@ -52,11 +55,44 @@ object UnlockAIWallPaper : BaseHook() {
                 }
             }
         }
-        return deviceChecks.isNotEmpty()
+
+        aiWallpaperGlobal = optionalMember("aiWallpaperGlobal") { dexKitBridge ->
+            dexKitBridge.findMethod {
+                matcher {
+                    usingStrings("AiWallpaper", "ai wallpaper file exists: ")
+                    returnType = "boolean"
+                }
+            }.singleOrNull()
+        }
+
+        videoDepthGlobal = optionalMember("videoDepthGlobal") { dexKitBridge ->
+            dexKitBridge.findMethod {
+                matcher {
+                    addUsingString(
+                        "/system/media/wallpaper/sysui_editor_wallpaper_group/enable_video_depth",
+                        StringMatchType.Contains
+                    )
+                    paramCount = 0
+                    returnType = "boolean"
+                }
+            }.singleOrNull()
+        }
+
+        return true
     }
 
     override fun init() {
-        deviceChecks.forEach { method ->
+        val targets = LinkedHashSet<Method>()
+        targets.addAll(deviceChecks)
+        aiWallpaperGlobal?.let { targets.add(it) }
+        videoDepthGlobal?.let { targets.add(it) }
+
+        if (targets.isEmpty()) {
+            XposedLog.w(TAG, packageName, "UnlockAIWallPaper: no AI wallpaper check methods found; skip")
+            return
+        }
+
+        targets.forEach { method ->
             method.createHook {
                 returnConstant(true)
             }

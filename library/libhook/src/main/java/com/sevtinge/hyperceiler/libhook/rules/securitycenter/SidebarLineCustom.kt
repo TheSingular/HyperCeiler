@@ -48,13 +48,13 @@ object SidebarLineCustom : BaseHook() {
             "com.miui.securitycenter",
             "color",
             "sidebar_line_color_dark",
-            mSidebarLineColorLight
+            mSidebarLineColorDark
         )
         setResReplacement(
             "com.miui.securitycenter",
             "color",
             "sidebar_line_color_light",
-            mSidebarLineColorDark
+            mSidebarLineColorLight
         )
     }
 /*

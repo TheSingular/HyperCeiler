@@ -21,14 +21,13 @@ package com.sevtinge.hyperceiler.libhook.rules.securitycenter.other
 
 import android.app.Activity
 import android.os.Bundle
-
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.beforeHookMethod
 
 object RemoveSIMLockSuccessDialog : BaseHook() {
-    @Throws(NoSuchMethodException::class)
     override fun init() {
-        "com.miui.simlock.activity.SuccessDialogActivity".beforeHookMethod("onCreate", Bundle::class.java) { param ->
+        val clazz = findClassIfExists("com.miui.simlock.activity.SuccessDialogActivity") ?: return
+        clazz.beforeHookMethod("onCreate", Bundle::class.java) { param ->
             (param.thisObject as Activity).finish()
         }
     }

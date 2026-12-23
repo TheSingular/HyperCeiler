@@ -20,7 +20,6 @@ package com.sevtinge.hyperceiler.libhook.rules.securitycenter.app
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.content.Context
 import android.content.Intent
 import android.content.pm.verify.domain.DomainVerificationManager
 import android.provider.Settings
@@ -34,7 +33,6 @@ import com.sevtinge.hyperceiler.libhook.R
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
 import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.tool.AppsTool
-import io.github.lingqiqi5211.ezhooktool.core.newInstanceAuto
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.tool.getIdByName
 import io.github.lingqiqi5211.ezhooktool.xposed.EzXposed.appContext
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam
@@ -109,7 +107,7 @@ class OpenByDefaultSetting : BaseHook() {
     companion object {
         @JvmStatic
         private fun openDefaultOnClick(activity: Activity) {
-            val pkgName = activity.intent.getStringExtra("package_name")!!
+            val pkgName = activity.intent?.getStringExtra("package_name") ?: return
             XposedLog.d("OpenByDefaultSetting open default: $pkgName")
             val intent = Intent().apply {
                 action = Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS
@@ -185,7 +183,7 @@ class OpenByDefaultSetting : BaseHook() {
         openDefaultView = openDefaultView ?: createOpenDefaultView(activity)
         openDefaultView.setOnClickListener { openDefaultOnClick(activity) }
 
-        val pkgName = activity.intent.getStringExtra("package_name")!!
+        val pkgName = activity.intent?.getStringExtra("package_name") ?: return
         // 加载完毕数据后，修改“清除默认操作”按钮标题和描述为“默认打开”
         setOpenDefaultViewText(openDefaultView, pkgName)
     }
@@ -236,9 +234,7 @@ class OpenByDefaultSetting : BaseHook() {
             val textView = getObjectField(cleanDefaultView, it.name)
             if (textView !is TextView) return@forEach
 
-            callMethod(
-                textView, "setText", arrayOf(CharSequence::class.java), getOpenDefaultTitle()
-            )
+            textView.text = getOpenDefaultTitle()
         }
 
         // set summary
@@ -249,44 +245,10 @@ class OpenByDefaultSetting : BaseHook() {
 
     // v3
     fun handleFragmentOnLoadDataFinish(prefFrag: Any) {
-        val activity = callMethod(prefFrag, "requireActivity") as Activity
-        val pkgName = activity.intent.getStringExtra("package_name")!!
-        val pref = callMethod(prefFrag, "findPreference", "app_default_pref"
-        )
+        val activity = callMethod(prefFrag, "requireActivity") as? Activity ?: return
+        val pkgName = activity.intent?.getStringExtra("package_name") ?: return
+        val pref = callMethod(prefFrag, "findPreference", "app_default_pref") ?: return
         callMethod(pref, "setTitle", getOpenDefaultTitle())
         callMethod(pref, "setSummary", getOpenDefaultState(pkgName))
-    }
-
-    // v3, 为了模块加载宿主 androidx 和 miuix
-    @SuppressLint("DiscouragedPrivateApi")
-    fun injectClassLoader() {
-        val self = this::class.java.classLoader!!
-        val loader = self.parent
-        val host = classLoader
-        val sBootClassLoader: ClassLoader = Context::class.java.classLoader!!
-
-        val fParent = ClassLoader::class.java.getDeclaredField("parent")
-        fParent.isAccessible = true
-        fParent.set(self, object : ClassLoader(sBootClassLoader) {
-
-            override fun findClass(name: String?): Class<*> {
-                XposedLog.d(TAG, lpparam.packageName, "OpenByDefaultSetting findClass $name")
-                try {
-                    return sBootClassLoader.loadClass(name)
-                } catch (_: ClassNotFoundException) {
-                }
-
-                try {
-                    return loader.loadClass(name)
-                } catch (_: ClassNotFoundException) {
-                }
-                try {
-                    return host.loadClass(name)
-                } catch (_: ClassNotFoundException) {
-                }
-
-                throw ClassNotFoundException(name)
-            }
-        })
     }
 }

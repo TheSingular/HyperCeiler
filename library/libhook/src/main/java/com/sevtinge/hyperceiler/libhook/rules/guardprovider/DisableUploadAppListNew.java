@@ -18,8 +18,6 @@
 */
 package com.sevtinge.hyperceiler.libhook.rules.guardprovider;
 
-import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreHyperOSVersion;
-
 import android.content.Context;
 
 import com.sevtinge.hyperceiler.common.log.XposedLog;
@@ -56,28 +54,26 @@ public class DisableUploadAppListNew extends BaseHook {
     // 复算细节见 .tmp/dexlab/pi-DisableUploadAppListNew.md。
     @Override
     protected boolean initDexKit() {
-        if (isMoreHyperOSVersion(4f)) {
-            List<Method> updateAppList = optionalMemberList("UpdateAppListOS4", bridge ->
-                bridge.findMethod(FindMethod.create().matcher(MethodMatcher.create()
-                    .usingStrings("AntiDefraudAppManager", "updateAllDetectApps error")
-                    .addCaller(MethodMatcher.create().declaredClass(MI_ENGINE))
-                    .paramTypes(Context.class)
-                    .returnType(void.class))));
-            mAntiDefraudAppManagerMethod = updateAppList.size() == 1 ? updateAppList.get(0) : null;
+        List<Method> updateAppList = optionalMemberList("UpdateAppListOS4", bridge ->
+            bridge.findMethod(FindMethod.create().matcher(MethodMatcher.create()
+                .usingStrings("AntiDefraudAppManager", "updateAllDetectApps error")
+                .addCaller(MethodMatcher.create().declaredClass(MI_ENGINE))
+                .paramTypes(Context.class)
+                .returnType(void.class))));
+        mAntiDefraudAppManagerMethod = updateAppList.size() == 1 ? updateAppList.get(0) : null;
 
-            if (mAntiDefraudAppManagerMethod != null) {
-                List<Method> autoUpdate = optionalMemberList("AutoUpdateOS4", bridge ->
-                    bridge.findMethod(FindMethod.create().matcher(MethodMatcher.create()
-                        .declaredClass(MI_ENGINE)
-                        .addInvoke(MethodMatcher.create()
-                            .declaredClass(mAntiDefraudAppManagerMethod.getDeclaringClass())
-                            .name(mAntiDefraudAppManagerMethod.getName())
-                            .paramTypes(Context.class)
-                            .returnType(void.class))
-                        .paramCount(1)
-                        .returnType(void.class))));
-                mAutoUpdateMethod = autoUpdate.size() == 1 ? autoUpdate.get(0) : null;
-            }
+        if (mAntiDefraudAppManagerMethod != null) {
+            List<Method> autoUpdate = optionalMemberList("AutoUpdateOS4", bridge ->
+                bridge.findMethod(FindMethod.create().matcher(MethodMatcher.create()
+                    .declaredClass(MI_ENGINE)
+                    .addInvoke(MethodMatcher.create()
+                        .declaredClass(mAntiDefraudAppManagerMethod.getDeclaringClass())
+                        .name(mAntiDefraudAppManagerMethod.getName())
+                        .paramTypes(Context.class)
+                        .returnType(void.class))
+                    .paramCount(1)
+                    .returnType(void.class))));
+            mAutoUpdateMethod = autoUpdate.size() == 1 ? autoUpdate.get(0) : null;
             return true;
         }
 

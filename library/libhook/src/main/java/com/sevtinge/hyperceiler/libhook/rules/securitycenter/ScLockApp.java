@@ -52,6 +52,7 @@ public class ScLockApp extends BaseHook {
     private static final String STATE_CONTEXT = "ScLockApp.context";
     private Method mTouchMethod;
     private Class<?> mTouchClazz;
+    private Field mTouchField;
 
     @Override
     protected boolean useDexKit() {
@@ -112,7 +113,7 @@ public class ScLockApp extends BaseHook {
                     return clazzData;
                 }
             });
-            optionalMember("OnTouchField", new IDexKit() {
+            mTouchField = optionalMember("OnTouchField", new IDexKit() {
                 @Override
                 public BaseData dexkit(DexKitBridge bridge) throws ReflectiveOperationException {
                     return bridge.findField(FindField.create()
@@ -124,6 +125,9 @@ public class ScLockApp extends BaseHook {
                             )).singleOrNull();
                 }
             });
+            if (mTouchField != null) {
+                mTouchField.setAccessible(true);
+            }
         }
         return true;
     }
@@ -135,7 +139,7 @@ public class ScLockApp extends BaseHook {
             registerObserverIfNeeded(restoredContext);
         }
 
-        Field field = null;
+        Field field = mTouchField;
         // XposedLog.e(TAG, "dispatchTouchEvent: " + methodData + " Constructor: " + data + " class: " + data.getInstance(lpparam.classLoader) + " f: " + fieldData.getFieldInstance(lpparam.classLoader));
         if (mTouchClazz == null) {
             XposedLog.e(TAG, "Class is null");

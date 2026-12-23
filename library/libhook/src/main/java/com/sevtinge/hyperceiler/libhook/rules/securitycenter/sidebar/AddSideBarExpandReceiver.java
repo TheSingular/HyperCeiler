@@ -34,6 +34,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
+import android.widget.ImageView;
 
 import androidx.core.content.ContextCompat;
 
@@ -41,7 +42,15 @@ import com.sevtinge.hyperceiler.common.log.XposedLog;
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge;
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
 
+import org.luckypray.dexkit.query.FindClass;
+import org.luckypray.dexkit.query.matchers.ClassMatcher;
+
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
+import java.util.Collections;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
 import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
@@ -55,6 +64,24 @@ public class AddSideBarExpandReceiver extends BaseHook {
     private boolean enableSideBar;
     private final boolean[] isHooked = {false, false};
     private int originDockLocation = -1;
+    private Class<?> mRegionSamplingHelperClass;
+    private final Set<Class<?>> mHookedDrawableClasses = Collections.newSetFromMap(new ConcurrentHashMap<>());
+    private final CopyOnWriteArrayList<WeakReference<Drawable>> mSuppressedDrawables = new CopyOnWriteArrayList<>();
+
+    @Override
+    protected boolean useDexKit() {
+        return true;
+    }
+
+    @Override
+    protected boolean initDexKit() {
+        mRegionSamplingHelperClass = optionalMember("RegionSamplingHelper", bridge ->
+            bridge.findClass(FindClass.create()
+                .matcher(ClassMatcher.create()
+                    .usingStrings("RegionSamplingHelper", "updateSamplingListener")
+                )).singleOrNull());
+        return true;
+    }
 
     @Override
     public void init() {
@@ -62,9 +89,12 @@ public class AddSideBarExpandReceiver extends BaseHook {
             initVersionCheck();
             initSideBarSettings();
 
-            Class<?> regionSamplingHelper = findClassIfExists(
-                "com.android.systemui.navigationbar.gestural.RegionSamplingHelper",
-                getClassLoader());
+            Class<?> regionSamplingHelper = mRegionSamplingHelperClass;
+            if (regionSamplingHelper == null) {
+                regionSamplingHelper = findClassIfExists(
+                    "com.android.systemui.navigationbar.gestural.RegionSamplingHelper",
+                    getClassLoader());
+            }
 
             if (regionSamplingHelper == null) {
                 XposedLog.w(TAG, getPackageName(), "failed to find RegionSamplingHelper");
@@ -157,7 +187,8 @@ public class AddSideBarExpandReceiver extends BaseHook {
             public void onReceive(Context context, Intent intent) {
                 handleShowSideBarIntent(view, intent);
             }
-        };ContextCompat.registerReceiver(view.getContext(), showReceiver,
+        };
+        ContextCompat.registerReceiver(view.getContext(), showReceiver,
             new IntentFilter(ACTION_PREFIX + "ShowSideBar"),
             ContextCompat.RECEIVER_NOT_EXPORTED);
 
@@ -190,7 +221,7 @@ public class AddSideBarExpandReceiver extends BaseHook {
      * 延迟移除背景
      */
     private void scheduleRemoveBackground(View view) {
-        Handler handler = new Handler(Looper.myLooper());
+        Handler handler = new Handler(Looper.getMainLooper());
         handler.postDelayed(() -> removeBackground(view), 150);
         registerHotReloadCleanup(() -> handler.removeCallbacksAndMessages(null));
     }
@@ -228,7 +259,8 @@ public class AddSideBarExpandReceiver extends BaseHook {
             findAndHookMethod(onTouchListener.getClass(), "onTouch",
                 View.class, MotionEvent.class, new IMethodHook() {
                     @Override
-                    public void before(HookParam param) {MotionEvent motionEvent = (MotionEvent) param.getArgs()[1];
+                    public void before(HookParam param) {
+                        MotionEvent motionEvent = (MotionEvent) param.getArgs()[1];
                         if (motionEvent.getSource() != 9999) {
                             param.setResult(false);
                         }
@@ -239,25 +271,59 @@ public class AddSideBarExpandReceiver extends BaseHook {
         }
     }
 
+    private void suppressDrawableDraw(Drawable target) {
+        mSuppressedDrawables.removeIf(ref -> ref.get() == null);
+        boolean alreadyTracked = false;
+        for (WeakReference<Drawable> ref : mSuppressedDrawables) {
+            if (ref.get() == target) {
+                alreadyTracked = true;
+                break;
+            }
+        }
+        if (!alreadyTracked) {
+            mSuppressedDrawables.add(new WeakReference<>(target));
+        }
+
+        Class<?> drawableClass = target.getClass();
+        if (mHookedDrawableClasses.add(drawableClass)) {
+            findAndHookMethod(drawableClass, "draw", Canvas.class, new IMethodHook() {
+                @Override
+                public void before(HookParam param) {
+                    Object self = param.getThisObject();
+                    for (WeakReference<Drawable> ref : mSuppressedDrawables) {
+                        if (ref.get() == self) {
+                            param.setResult(null);
+                            return;
+                        }
+                    }
+                }
+            });
+        }
+    }
+
     /**
      * 移除 Drawable（新版本 10.0.0+）
      */
     private void removeDrawableNewVersion(View view) {
         try {
-            Object drawable = com.sevtinge.hyperceiler.libhook.base.BaseHook.callMethod(view, "getDrawable");
+            Drawable drawable = null;
+            if (view instanceof ImageView) {
+                drawable = ((ImageView) view).getDrawable();
+            } else {
+                Object raw = com.sevtinge.hyperceiler.libhook.base.BaseHook.callMethod(view, "getDrawable");
+                if (raw instanceof Drawable) {
+                    drawable = (Drawable) raw;
+                }
+            }
             if (drawable == null) {
                 return;
             }
 
-            Class<?> drawableClass = drawable.getClass();
-            findAndHookMethod(drawableClass, "draw", Canvas.class, new IMethodHook() {
-                @Override
-                public void before(HookParam param) {
-                    param.setResult(null);
-                }
-            });
+            suppressDrawableDraw(drawable);
 
-            com.sevtinge.hyperceiler.libhook.base.BaseHook.callMethod(view, "setImageDrawable", (Drawable) null);
+            if (view instanceof ImageView) {
+                ((ImageView) view).setImageDrawable(null);
+            }
         } catch (Throwable e) {
             XposedLog.e(TAG, getPackageName(), "removeDrawableNewVersion failed", e);
         }
@@ -273,13 +339,7 @@ public class AddSideBarExpandReceiver extends BaseHook {
                 return;
             }
 
-            Class<?> drawableClass = background.getClass();
-            findAndHookMethod(drawableClass, "draw", Canvas.class, new IMethodHook() {
-                @Override
-                public void before(HookParam param) {
-                    param.setResult(null);
-                }
-            });
+            suppressDrawableDraw(background);
 
             view.setBackground(null);
         } catch (Throwable e) {
@@ -342,7 +402,8 @@ public class AddSideBarExpandReceiver extends BaseHook {
         int[] location = new int[2];
         view.getLocationOnScreen(location);
         int y = location[1];
-        long uptimeMillis = SystemClock.uptimeMillis();MotionEvent downEvent, moveEvent, upEvent;
+        long uptimeMillis = SystemClock.uptimeMillis();
+        MotionEvent downEvent, moveEvent, upEvent;
 
         if (dockLocation == 0) { // 左侧
             downEvent = createMotionEvent(uptimeMillis, MotionEvent.ACTION_DOWN, 4, y + 15);
@@ -383,4 +444,3 @@ public class AddSideBarExpandReceiver extends BaseHook {
         }
     }
 }
-

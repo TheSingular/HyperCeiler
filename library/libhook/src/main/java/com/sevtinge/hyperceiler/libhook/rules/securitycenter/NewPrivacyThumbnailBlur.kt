@@ -32,7 +32,8 @@ object NewPrivacyThumbnailBlur : BaseHook() {
         thumbnailBlur.forEach { method ->
             method.createBeforeHook { param ->
                 if (Thread.currentThread().stackTrace.none {
-                    it.className == "PrivacyThumbnailBlurSettings"
+                    it.className == "com.miui.permcenter.privacyblur.PrivacyThumbnailBlurSettings" ||
+                        it.className.endsWith(".PrivacyThumbnailBlurSettings")
                 }) {
                     param.result = null
                 }

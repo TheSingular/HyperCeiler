@@ -46,7 +46,9 @@ import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createAfterHook
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createHook
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.hookAllConstructors
 import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook
+import java.lang.reflect.Field
 import java.lang.reflect.Method
+import java.lang.reflect.Modifier
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -229,51 +231,52 @@ object BlurSecurity : BaseHook() {
             }
         })
 
-        val newToolBoxTopViewClass = findClassIfExists(
+        findClassIfExists(
             "com.miui.gamebooster.windowmanager.newbox.NewToolBoxTopView"
-        ) ?: return
-        // 游戏工具箱
-        com.sevtinge.hyperceiler.libhook.base.BaseHook.hookAllConstructors(newToolBoxTopViewClass, object : IMethodHook {
-            override fun after(param: HookParam) {
-                val view = param.thisObject as View
-                val listener = object : View.OnAttachStateChangeListener {
-                    override fun onViewAttachedToWindow(view: View) {
-                        val viewParent = view.parent as ViewGroup
-                        val gameContentLayout = viewParent.parent as ViewGroup
-                        setBlurBg(gameContentLayout)
-                        if (shouldInvertColor && isInvertColor) {
-                            invertViewColor(gameContentLayout)
+        )?.let { newToolBoxTopViewClass ->
+            // 游戏工具箱
+            com.sevtinge.hyperceiler.libhook.base.BaseHook.hookAllConstructors(newToolBoxTopViewClass, object : IMethodHook {
+                override fun after(param: HookParam) {
+                    val view = param.thisObject as View
+                    val listener = object : View.OnAttachStateChangeListener {
+                        override fun onViewAttachedToWindow(view: View) {
+                            val viewParent = view.parent as? ViewGroup ?: return
+                            val gameContentLayout = viewParent.parent as? ViewGroup ?: return
+                            setBlurBg(gameContentLayout)
+                            if (shouldInvertColor && isInvertColor) {
+                                invertViewColor(gameContentLayout)
 
-                            /**
-                             * 设置 RenderEffect 后会导致文字动画出现问题，故去除动画
-                             * 暂时把整个动画(包括 lottie 动画和文字动画)去除, 仅去除文字动画可能因版本混淆而 hook 失败
-                             * 在 40000727 版本号中去除文字动画：
-                             * com.miui.gamebooster.windowmanager.newbox.NewToolBoxTopView
-                             * ↳ getPerformanceTextView
-                             *   ↳ e(boolean)
-                             */
-                            if (lottieHooked.compareAndSet(false, true)) {
-                                lottieAnimation?.createHook {
-                                    replace {
-                                        null
+                                /**
+                                 * 设置 RenderEffect 后会导致文字动画出现问题，故去除动画
+                                 * 暂时把整个动画(包括 lottie 动画和文字动画)去除, 仅去除文字动画可能因版本混淆而 hook 失败
+                                 * 在 40000727 版本号中去除文字动画：
+                                 * com.miui.gamebooster.windowmanager.newbox.NewToolBoxTopView
+                                 * ↳ getPerformanceTextView
+                                 *   ↳ e(boolean)
+                                 */
+                                if (lottieHooked.compareAndSet(false, true)) {
+                                    lottieAnimation?.createHook {
+                                        replace {
+                                            null
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    override fun onViewDetachedFromWindow(v: View) {
-                        val viewParent = view.parent as ViewGroup
-                        val gameContentLayout = viewParent.parent as ViewGroup
-                        clearBlurBg(gameContentLayout)
+                        override fun onViewDetachedFromWindow(v: View) {
+                            val viewParent = view.parent as? ViewGroup ?: return
+                            val gameContentLayout = viewParent.parent as? ViewGroup ?: return
+                            clearBlurBg(gameContentLayout)
+                        }
+                    }
+                    view.addOnAttachStateChangeListener(listener)
+                    registerHotReloadCleanup {
+                        view.removeOnAttachStateChangeListener(listener)
                     }
                 }
-                view.addOnAttachStateChangeListener(listener)
-                registerHotReloadCleanup {
-                    view.removeOnAttachStateChangeListener(listener)
-                }
-            }
-        })
+            })
+        }
 
         // 隐藏视频/游戏工具箱顶部静态图
         hookAllConstructors(
@@ -376,18 +379,29 @@ object BlurSecurity : BaseHook() {
             val auditionViewClass =
                 findClassIfExists("com.miui.gamebooster.customview.AuditionView") ?: return
 
+            val detailListViewField = detailSettingsLayoutClass.declaredFields
+                .firstOrNull { ListView::class.java.isAssignableFrom(it.type) }
+                ?.apply { isAccessible = true }
+            val detailViewFields = detailSettingsLayoutClass.declaredFields
+                .filter { View::class.java.isAssignableFrom(it.type) }
+                .onEach { it.isAccessible = true }
+
             com.sevtinge.hyperceiler.libhook.base.BaseHook.hookAllMethods(
                 detailSettingsLayoutClass,
                 "setFunctionType",
                 object : IMethodHook {
                     override fun after(param: HookParam) {
-                        val marqueeTextView = getObjectField(param.thisObject, "d")
-                        if (marqueeTextView != null) {
-                            marqueeTextView as TextView
-                            marqueeTextView.setTextColor(Color.GRAY)
+                        for (field in detailViewFields) {
+                            val candidate = runCatching { field.get(param.thisObject) }.getOrNull()
+                            if (candidate is TextView && candidate.javaClass.simpleName == "MarqueeTextView") {
+                                candidate.setTextColor(Color.GRAY)
+                            }
                         }
-                        val listView = getObjectField(param.thisObject, "c") as ListView
-                        val listViewAdapterClassName = listView.adapter.javaClass.name
+                        val listView = detailListViewField
+                            ?.let { runCatching { it.get(param.thisObject) as? ListView }.getOrNull() }
+                            ?: return
+                        val adapter = listView.adapter ?: return
+                        val listViewAdapterClassName = adapter.javaClass.name
                         val listViewAdapterInnerClass =
                             findClassIfExists($$"$$listViewAdapterClassName$a") ?: return
                         if (!hookedAdapterClasses.add(listViewAdapterInnerClass)) return
@@ -396,11 +410,14 @@ object BlurSecurity : BaseHook() {
                             "a",
                             object : IMethodHook {
                                 override fun after(param: HookParam) {
-                                    val isSetupFunction =
-                                        param.args[0].toString().contains("BaseModel")
+                                    val isSetupFunction = param.args.isNotEmpty() &&
+                                        param.args[0]?.toString()?.contains("BaseModel") == true
                                     if (isSetupFunction) {
                                         listViewAdapterInnerClass.declaredFields.forEach { field ->
-                                            val currentObject = field.get(param.thisObject)
+                                            val currentObject = runCatching {
+                                                field.isAccessible = true
+                                                field.get(param.thisObject)
+                                            }.getOrNull()
                                             if (currentObject is ImageView) {
                                                 if (getId(currentObject) == "img1" || getId(
                                                         currentObject
@@ -439,28 +456,41 @@ object BlurSecurity : BaseHook() {
                 "b", Context::class.java,
                 AttributeSet::class.java, Int::class.java, object : IMethodHook {
                     override fun after(param: HookParam) {
-                        val bgColorField = srsLevelSeekBarProClass.getDeclaredField("j")
-                        bgColorField.isAccessible = true
-                        bgColorField.setInt(
-                            param.thisObject,
-                            ColorUtils.addAlphaForColor(Color.GRAY, 150)
-                        )
+                        val context = param.args[0] as? Context ?: return
+                        val res = context.resources
+                        val pkg = context.packageName
+                        val bgResId = res.getIdentifier("color_vtb_srs_seekbar_bg", "color", pkg)
+                        val selectTxtResId = res.getIdentifier("color_vtb_srs_seekbar_select_txt", "color", pkg)
+                        val normalTxtResId = res.getIdentifier("color_vtb_srs_seekbar_normal_txt", "color", pkg)
+                        val origBgColor = if (bgResId != 0) res.getColor(bgResId, null) else null
+                        val origSelectTxtColor = if (selectTxtResId != 0) res.getColor(selectTxtResId, null) else null
+                        val origNormalTxtColor = if (normalTxtResId != 0) res.getColor(normalTxtResId, null) else null
 
-                        val selectTxtColorField =
-                            srsLevelSeekBarProClass.getDeclaredField("l")
-                        selectTxtColorField.isAccessible = true
-                        selectTxtColorField.setInt(
-                            param.thisObject,
-                            Color.WHITE
-                        )
+                        val bgFields = mutableListOf<Field>()
+                        val txtFields = mutableListOf<Field>()
+                        for (field in srsLevelSeekBarProClass.declaredFields) {
+                            if (Modifier.isStatic(field.modifiers)) continue
+                            if (field.type != Int::class.javaPrimitiveType) continue
+                            runCatching {
+                                field.isAccessible = true
+                                val current = field.getInt(param.thisObject)
+                                if (origBgColor != null && current == origBgColor) {
+                                    bgFields.add(field)
+                                } else if ((origSelectTxtColor != null && current == origSelectTxtColor) ||
+                                    (origNormalTxtColor != null && current == origNormalTxtColor)
+                                ) {
+                                    txtFields.add(field)
+                                }
+                            }
+                        }
 
-                        val normalTxtColorField =
-                            srsLevelSeekBarProClass.getDeclaredField("l")
-                        normalTxtColorField.isAccessible = true
-                        normalTxtColorField.setInt(
-                            param.thisObject,
-                            Color.WHITE
-                        )
+                        val newBgColor = ColorUtils.addAlphaForColor(Color.GRAY, 150)
+                        for (field in bgFields) {
+                            runCatching { field.setInt(param.thisObject, newBgColor) }
+                        }
+                        for (field in txtFields) {
+                            runCatching { field.setInt(param.thisObject, Color.WHITE) }
+                        }
                     }
                 }
             )
@@ -528,7 +558,7 @@ object BlurSecurity : BaseHook() {
                 setBackgroundColor(backgroundColor)
                 clearMiBackgroundBlendColor()
                 setMiViewBlurMode(1)
-                setMiBackgroundBlurRadius(40)
+                setMiBackgroundBlurRadius(blurRadius)
                 setBlurRoundRect(40) // 给视频/通话/会议工具箱设置的圆角
                 addMiBackgroundBlendColor(Color.argb(255, 0, 0, 0), 103)
             }

@@ -116,7 +116,6 @@ public class SecurityCenter extends BaseLoad {
         // 全局侧边栏（非 DexKit）
         initHook(new NewBoxBlur(), PrefsBridge.getBoolean("security_center_newbox_custom_enable"));
         initHook(SidebarLineCustom.INSTANCE, PrefsBridge.getBoolean("security_center_sidebar_line_color"));
-        initHook(new AddSideBarExpandReceiver(), PrefsBridge.getBoolean("security_center_hide_sidebar"));
         String processName = Application.getProcessName();
         // 抓取日志确认侧边栏启动请求来自 :ui，其它安全中心进程无需安装此 hook。
         if ("com.miui.securitycenter:ui".equals(processName)
@@ -193,6 +192,7 @@ public class SecurityCenter extends BaseLoad {
         initHook(DisableRemoveScreenHoldOn.INSTANCE, PrefsBridge.getBoolean("security_center_disable_remove_screen_hold_on"));
         initHook(UnlockVideoSomeFunc.INSTANCE, isVideoFunc);
         initHook(RemoveVideoTempLimit.INSTANCE, PrefsBridge.getBoolean("security_center_remove_vb_temp_limit"));
+        initHook(new AddSideBarExpandReceiver(), PrefsBridge.getBoolean("security_center_hide_sidebar"));
         initHook(new VideoDolbyOpen(), PrefsBridge.getBoolean("security_center_dolby_open"));
         initHook(new VBVideoMode(), PrefsBridge.getBoolean("security_center_unlock_new_vb"));
         initHook(new GamePerformanceWildMode(), PrefsBridge.getBoolean("security_center_game_performance_wild_mode"));

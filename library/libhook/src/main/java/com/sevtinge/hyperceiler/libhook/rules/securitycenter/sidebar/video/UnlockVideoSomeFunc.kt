@@ -21,72 +21,20 @@ package com.sevtinge.hyperceiler.libhook.rules.securitycenter.sidebar.video
 import com.sevtinge.hyperceiler.common.log.XposedLog
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
-import io.github.lingqiqi5211.ezhooktool.core.findMethod
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createHook
-import org.luckypray.dexkit.query.enums.*
-import java.lang.reflect.*
+import org.luckypray.dexkit.query.enums.StringMatchType
+import java.lang.reflect.Method
 
 object UnlockVideoSomeFunc : BaseHook() {
     override fun useDexKit() = true
 
-    override fun initDexKit(): Boolean {
-        findFrcClass
-        findFrc
-        findTat
-        findFrcOrdered
-        return true
-    }
-
-    private val findFrcClass by lazy<Class<*>> {
-        requiredMember("findFrcClass") {
-            it.findClass {
-                matcher {
-                    addUsingString("ro.vendor.media.video.frc.support", StringMatchType.Equals)
-                }
-            }.single()
-        }
-    }
-
-    private val findFrc by lazy<List<Method>> {
-        requiredMemberList("findFrcA") {
-            it.findMethod {
-                matcher {
-                    declaredClass = findFrcClass.name
-                    returnType = "boolean"
-                    paramTypes("java.lang.String")
-                }
-            }
-        }
-    }
-
-    private val findTat by lazy<Method> {
-        requiredMember("findTat") {
-            it.findMethod {
-                matcher {
-                    declaredClass = findFrcClass.name
-                    addUsingString("debug.config.media.video.ais.support", StringMatchType.Equals)
-                }
-            }.single()
-        }
-    }
-
-    private val findFrcOrdered by lazy<List<Method>> {
-        requiredMemberList("findFrcB") {
-            it.findMethod {
-                matcher {
-                    declaredClass = findFrcClass.name
-                    returnType = "boolean"
-                    paramTypes("java.lang.String")
-                }
-            }.findMethod {
-                matcher {
-                    addUsingField {
-                        type = "java.util.List"
-                    }
-                }
-            }
-        }
-    }
+    private var videoEffectClass: Class<*>? = null
+    private var aisGlobal: Method? = null
+    private var aisPkg: Method? = null
+    private var vppGlobal: Method? = null
+    private var vppPkg: Method? = null
+    private var frcGlobal: Method? = null
+    private var frcPkg: Method? = null
 
     private val memc by lazy {
         // 动态画面补偿
@@ -96,53 +44,186 @@ object UnlockVideoSomeFunc : BaseHook() {
         // 影像轮廓增强
         PrefsBridge.getBoolean("security_center_unlock_enhance_contours")
     }
-   private val resolution by lazy {
+    private val resolution by lazy {
         // 极清播放
         PrefsBridge.getBoolean("security_center_unlock_s_resolution")
-   }
+    }
 
-    override fun init() {
-        val differentItems = findFrc.subtract(findFrcOrdered.toSet())
+    override fun initDexKit(): Boolean {
+        val effectClass = optionalMember<Class<*>>("videoEffectClass") { bridge ->
+            bridge.findClass {
+                matcher {
+                    addUsingString("ro.vendor.media.video.frc.support", StringMatchType.Equals)
+                }
+            }.singleOrNull()
+        }
+        videoEffectClass = effectClass
+        if (effectClass == null) {
+            return false
+        }
+        val className = effectClass.name
 
-        if (memc) {
-            differentItems.forEach { methods ->
-                XposedLog.d(TAG, lpparam.packageName, "find MeMc Method is $methods")
-                hook(methods)
+        if (resolution) {
+            val ais = optionalMember<Method>("aisGlobal") { bridge ->
+                bridge.findMethod {
+                    matcher {
+                        declaredClass = className
+                        usingEqStrings("debug.config.media.video.ais.support")
+                        paramCount = 0
+                        returnType = "boolean"
+                    }
+                }.singleOrNull()
+            }
+            aisGlobal = ais
+            aisPkg = ais?.let { target ->
+                optionalMember("aisPkg") { bridge ->
+                    bridge.findMethod {
+                        matcher {
+                            declaredClass = className
+                            paramTypes("java.lang.String")
+                            returnType = "boolean"
+                            addInvoke {
+                                declaredClass = target.declaringClass.name
+                                name = target.name
+                                paramCount = 0
+                                returnType = "boolean"
+                            }
+                        }
+                    }.singleOrNull()
+                }
             }
         }
 
-        var counter = 0
-        findFrc.forEach { methods ->
-            counter++
-            if ((resolution || enhance) && counter == 1) {
-                XposedLog.d(TAG, lpparam.packageName, "find Tat Method is $findTat")
+        if (enhance) {
+            val vppProp = optionalMember<Method>("vppProp") { bridge ->
+                bridge.findMethod {
+                    matcher {
+                        declaredClass = className
+                        usingEqStrings("ro.vendor.media.video.vpp.support")
+                        paramCount = 0
+                        returnType = "boolean"
+                    }
+                }.singleOrNull() ?: bridge.findMethod {
+                    matcher {
+                        declaredClass = className
+                        usingEqStrings("debug.config.media.video.aie.support")
+                        paramCount = 0
+                        returnType = "boolean"
+                    }
+                }.singleOrNull()
             }
-
-            if (counter == 1 && resolution) {
-                XposedLog.d(TAG, lpparam.packageName, "find SuperResolution Method is $methods")
-
-                hook(methods)
-                hook(findTat)
-            } else if (counter == 3 && enhance) {
-                hook(methods)
-
-                val newChar = findTat.name.toCharArray()
-                for (i in newChar.indices) {
-                    newChar[i]++
-                }
-                val newName = String(newChar)
-                XposedLog.d(TAG, lpparam.packageName, "find EnhanceContours Method(${methods.declaringClass}) is $newName")
-                findTat.declaringClass.declaredMethods.firstOrNull { it.name == newName }?.createHook {
-                    returnConstant(true)
+            val vpp = vppProp?.let { prop ->
+                optionalMember<Method>("vppGlobal") { bridge ->
+                    bridge.findMethod {
+                        matcher {
+                            declaredClass = className
+                            paramCount = 0
+                            returnType = "boolean"
+                            addInvoke {
+                                declaredClass = prop.declaringClass.name
+                                name = prop.name
+                                paramCount = 0
+                                returnType = "boolean"
+                            }
+                        }
+                    }.singleOrNull()
+                } ?: prop
+            }
+            vppGlobal = vpp
+            vppPkg = vpp?.let { target ->
+                optionalMember("vppPkg") { bridge ->
+                    bridge.findMethod {
+                        matcher {
+                            declaredClass = className
+                            paramTypes("java.lang.String")
+                            returnType = "boolean"
+                            addInvoke {
+                                declaredClass = target.declaringClass.name
+                                name = target.name
+                                paramCount = 0
+                                returnType = "boolean"
+                            }
+                        }
+                    }.singleOrNull()
                 }
             }
+        }
+
+        if (memc) {
+            val frcProp = optionalMember<Method>("frcProp") { bridge ->
+                bridge.findMethod {
+                    matcher {
+                        declaredClass = className
+                        usingEqStrings("ro.vendor.media.video.frc.support")
+                        paramCount = 0
+                        returnType = "boolean"
+                    }
+                }.singleOrNull()
+            }
+            val frc = frcProp?.let { prop ->
+                optionalMember<Method>("frcGlobal") { bridge ->
+                    bridge.findMethod {
+                        matcher {
+                            declaredClass = className
+                            paramCount = 0
+                            returnType = "boolean"
+                            addInvoke {
+                                declaredClass = prop.declaringClass.name
+                                name = prop.name
+                                paramCount = 0
+                                returnType = "boolean"
+                            }
+                        }
+                    }.singleOrNull()
+                } ?: prop
+            }
+            frcGlobal = frc
+            frcPkg = frc?.let { target ->
+                optionalMember("frcPkg") { bridge ->
+                    bridge.findMethod {
+                        matcher {
+                            declaredClass = className
+                            paramTypes("java.lang.String")
+                            returnType = "boolean"
+                            addInvoke {
+                                declaredClass = target.declaringClass.name
+                                name = target.name
+                                paramCount = 0
+                                returnType = "boolean"
+                            }
+                        }
+                    }.singleOrNull()
+                }
+            }
+        }
+
+        return true
+    }
+
+    override fun init() {
+        val hooked = mutableSetOf<Method>()
+        if (memc) {
+            hookTarget("MEMC global", frcGlobal, hooked)
+            hookTarget("MEMC pkg", frcPkg, hooked)
+        }
+        if (resolution) {
+            hookTarget("SuperResolution global", aisGlobal, hooked)
+            hookTarget("SuperResolution pkg", aisPkg, hooked)
+        }
+        if (enhance) {
+            hookTarget("EnhanceContours global", vppGlobal, hooked)
+            hookTarget("EnhanceContours pkg", vppPkg, hooked)
+        }
+        if (hooked.isEmpty()) {
+            XposedLog.w(TAG, packageName, "UnlockVideoSomeFunc: no video effect gate methods matched")
         }
     }
 
-    private fun hook(methods: Method) {
-        methods.createHook {
+    private fun hookTarget(label: String, method: Method?, hooked: MutableSet<Method>) {
+        if (method == null || !hooked.add(method)) return
+        XposedLog.d(TAG, packageName, "UnlockVideoSomeFunc hooking $label: $method")
+        method.createHook {
             returnConstant(true)
         }
     }
 }
-
