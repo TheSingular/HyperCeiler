@@ -39,8 +39,8 @@ object ConservativeMilletFramework : BaseHook() {
             Int::class.java
         )
         hookBefore(domesticPolicyManagerClass, "isAllowBroadcast", true)
-        hookBefore(domesticPolicyManagerClass, "isRestrictBroadcast", true, Int::class.java)
-        hookBefore(domesticPolicyManagerClass, "isJobRestrict", true, Int::class.java)
+        hookBefore(domesticPolicyManagerClass, "isRestrictBroadcast", false, Int::class.java)
+        hookBefore(domesticPolicyManagerClass, "isJobRestrict", false, Int::class.java)
         hookBefore(domesticPolicyManagerClass, "deferBroadcast", false, String::class.java)
         hookBefore(domesticPolicyManagerClass, "isRestrictNet", false, Int::class.java)
     }

@@ -27,12 +27,17 @@ import com.sevtinge.hyperceiler.libhook.base.BaseHook
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.hookAllConstructors
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.hookAllMethods
 
+import java.util.concurrent.atomic.AtomicBoolean
+
 class MonetThemeOverlay : BaseHook() {
+    @Volatile
     var mContext: Context? = null
+    @Volatile
     var mHandler: Handler? = null
+    private val observerRegistered = AtomicBoolean(false)
 
     override fun init() {
-        findClassIfExists("com.android.systemui.theme.ThemeOverlayController").apply {
+        findClassIfExists("com.android.systemui.theme.ThemeOverlayController")?.apply {
             hookAllConstructors {
                 before {
                     mContext = it.args[0] as Context
@@ -44,11 +49,16 @@ class MonetThemeOverlay : BaseHook() {
                     val color = PrefsBridge.getInt("system_ui_monet_overlay_custom_color", -1)
                     it.args[0] = color
 
-                    mHandler = Handler(mContext!!.mainLooper)
-                    PrefsChangeObserver(
-                        mContext, mHandler, true, PrefType.Integer,
-                        "prefs_key_system_ui_monet_overlay_custom_color", -1
-                    )
+                    val ctx = mContext ?: return@before
+                    if (observerRegistered.compareAndSet(false, true)) {
+                        val appCtx = ctx.applicationContext ?: ctx
+                        val handler = Handler(appCtx.mainLooper)
+                        mHandler = handler
+                        PrefsChangeObserver(
+                            appCtx, handler, true, PrefType.Integer,
+                            "prefs_key_system_ui_monet_overlay_custom_color", -1
+                        )
+                    }
                 }
             }
         }

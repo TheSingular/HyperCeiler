@@ -30,17 +30,17 @@ import java.lang.reflect.Modifier
 // https://github.com/YifePlayte/WOMMO/blob/6069e7d/app/src/main/java/com/yifeplayte/wommo/hook/hooks/singlepackage/downloadprovider/RemoveXlDownload.kt
 object RemoveXlDownload : BaseHook() {
     override fun init() {
-        loadClass("com.android.providers.downloads.config.XLConfig").findAllMethods {
+        findClassIfExists("com.android.providers.downloads.config.XLConfig")?.findAllMethods {
             filter {
                 name in setOf("setDebug", "setSoDebug") && !Modifier.isAbstract(modifiers)
             }
-        }.createHooks {
+        }?.createHooks {
             returnConstant(null)
         }
 
-        loadClass("com.android.providers.downloads.util.FileUtil").findMethod {
+        findClassIfExists("com.android.providers.downloads.util.FileUtil")?.findMethod {
             name("createFile")
-        }.createHook {
+        }?.createHook {
                 before {
                     if ((it.args[0] as String).contains(".xlDownload")) {
                         it.throwable = IOException(".xlDownload is blocked")

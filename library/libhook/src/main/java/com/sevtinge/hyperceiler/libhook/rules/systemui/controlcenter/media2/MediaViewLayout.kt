@@ -291,10 +291,15 @@ object MediaViewLayout : BaseHook() {
                 .first().createBeforeHook {
                     val mediaAction = it.args[1] ?: return@createBeforeHook
                     val button = it.args[0] as ImageButton
-                    val desc = mediaAction.getObjectFieldOrNullAs<String>("contentDescription")
-                        ?: return@createBeforeHook
+                    val isCoreTransportButton = button.id == action0 || button.id == action1 || button.id == action2
+                    val desc = mediaAction.getObjectFieldOrNullAs<String>("contentDescription") ?: ""
+                    val isCustomAction = if (action0 != 0 || action1 != 0 || action2 != 0) {
+                        !isCoreTransportButton
+                    } else {
+                        !desc.contains("Play") && !desc.contains("Pause") && !desc.contains("Previous track") && !desc.contains("Next track")
+                    }
 
-                    if ((typeCustom != 140) && !desc.contains("Play") && !desc.contains("Pause") && !desc.contains("Previous track") && !desc.contains("Next track")) {
+                    if ((typeCustom != 140) && isCustomAction) {
                         val loadDrawable =
                             mediaAction.getObjectFieldOrNullAs<Drawable>("icon") ?: return@createBeforeHook
                         val method =

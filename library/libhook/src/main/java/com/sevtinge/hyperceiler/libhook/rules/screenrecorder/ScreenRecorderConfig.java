@@ -80,8 +80,9 @@ public class ScreenRecorderConfig extends BaseHook {
 
                     Field[] fields = param.getExecutable().getDeclaringClass().getDeclaredFields();
                     for (Field field : fields) {
-                        field.setAccessible(true);
-                        if (Modifier.isFinal(field.getModifiers())) {
+                        int mods = field.getModifiers();
+                        if (Modifier.isStatic(mods) && Modifier.isFinal(mods)) {
+                            field.setAccessible(true);
                             Object value = field.get(null);
                             if (value instanceof int[] intArray) {
                                 if (Arrays.equals(intArray, new int[]{15, 24, 30, 48, 60, 90})) {
@@ -106,8 +107,9 @@ public class ScreenRecorderConfig extends BaseHook {
 
                     Field[] fields = param.getExecutable().getDeclaringClass().getDeclaredFields();
                     for (Field field : fields) {
-                        field.setAccessible(true);
-                        if (Modifier.isFinal(field.getModifiers())) {
+                        int mods = field.getModifiers();
+                        if (Modifier.isStatic(mods) && Modifier.isFinal(mods)) {
+                            field.setAccessible(true);
                             Object value = field.get(null);
                             if (value instanceof int[] intArray) {
                                 if (Arrays.equals(intArray, new int[]{200, 100, 50, 32, 24, 16, 8, 6, 4, 1})) {

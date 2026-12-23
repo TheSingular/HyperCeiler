@@ -31,7 +31,7 @@ object DisableCleaner : BaseHook() {
         }
 
         hookBefore("com.android.server.am.ActivityManagerShellCommand", "runKillAll") {
-            it.result = null
+            it.result = 0
         }
 
         hookBefore("com.android.server.am.CameraBooster", "boostCameraIfNeeded") {
@@ -43,7 +43,7 @@ object DisableCleaner : BaseHook() {
         }
 
         hookBefore("com.android.server.am.OomAdjuster", "updateAndTrimProcessLSP") {
-            it.args[2] = 0
+            it.args[2] = 0L
         }
 
         hookBefore("com.android.server.am.PhantomProcessList", "trimPhantomProcessesIfNecessary") {

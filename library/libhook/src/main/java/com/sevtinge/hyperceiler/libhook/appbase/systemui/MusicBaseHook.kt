@@ -141,7 +141,10 @@ abstract class MusicBaseHook : BaseHook() {
         }
     }
 
-    init {
+    private val superLyricRegistered = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    protected fun registerSuperLyricReceiver() {
+        if (!superLyricRegistered.compareAndSet(false, true)) return
         BaseHook.runOnApplicationAttach {
             runCatching {
                 SuperLyricHelper.registerReceiver(receiver)

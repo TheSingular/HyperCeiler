@@ -328,7 +328,15 @@ object GMSDozeFixFramework : BaseHook() {
                     val noNetworkBlackUids = getObjectField(thisObject, "mNoNetworkBlackUids")
                         as? MutableCollection<Any?>
                         ?: return@chainAllConstructors result
-                    noNetworkBlackUids.remove(GMS_PACKAGE_NAME)
+                    val ctx = runCatching { getObjectField(thisObject, "mContext") as? Context }.getOrNull()
+                    val gmsUid = ctx?.let {
+                        runCatching { it.packageManager.getApplicationInfo(GMS_PACKAGE_NAME, 0).uid }.getOrNull()
+                    }
+                    if (gmsUid != null) {
+                        noNetworkBlackUids.remove(gmsUid)
+                    } else {
+                        noNetworkBlackUids.remove(GMS_PACKAGE_NAME)
+                    }
                 } catch (e: Exception) {
                     XposedLog.e(TAG, packageName, "Failed to modify mNoNetworkBlackUids", e)
                 }

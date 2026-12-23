@@ -38,6 +38,7 @@ public class RemoveScreenTransWatermark extends BaseHook {
 
     @Override
     public void init() {
+        if (mClazz == null) return;
         hookAllConstructors(mClazz, new IMethodHook() {
             @Override
             public void before(HookParam param) {

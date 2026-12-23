@@ -104,46 +104,51 @@ public class DeviceModify extends BaseHook {
     @Override
     public void init() {
 
-        mDevice = PrefsBridge.getString("community_device_modify_device", "");
-        mModel = PrefsBridge.getString("community_device_modify_model", "");
-        mManufacturer = PrefsBridge.getString("community_device_modify_manufacturer", "");
+        mDevice = PrefsBridge.getString("community_device_modify_device", "").trim();
+        mModel = PrefsBridge.getString("community_device_modify_model", "").trim();
+        mManufacturer = PrefsBridge.getString("community_device_modify_manufacturer", "").trim();
 
-        setStaticObjectField(Build.class, "DEVICE", mDevice);
-        setStaticObjectField(Build.class, "MODEL", mModel);
-        setStaticObjectField(Build.class, "MANUFACTURER", mManufacturer);
+        if (!mDevice.isEmpty()) setStaticObjectField(Build.class, "DEVICE", mDevice);
+        if (!mModel.isEmpty()) setStaticObjectField(Build.class, "MODEL", mModel);
+        if (!mManufacturer.isEmpty()) setStaticObjectField(Build.class, "MANUFACTURER", mManufacturer);
 
         hookMethod(mSystemPropertiesGetStringWithNullMethod, new IMethodHook() {
             @Override
             public void before(HookParam param) {
-                if (param.getArgs()[0] == "ro.product.model") {
+                Object arg0 = param.getArgs()[0];
+                if ("ro.product.model".equals(arg0) && !mModel.isEmpty()) {
                     param.setResult(mModel);
-                } else if (param.getArgs()[0] == "ro.product.mod_device") {
+                } else if (("ro.product.mod_device".equals(arg0) || "ro.product.device".equals(arg0)) && !mDevice.isEmpty()) {
                     param.setResult(mDevice);
-                } else if (param.getArgs()[0] == "ro.product.device") {
-                    param.setResult(mDevice);
-                } else if (param.getArgs()[0] == "ro.product.manufacturer") {
+                } else if ("ro.product.manufacturer".equals(arg0) && !mManufacturer.isEmpty()) {
                     param.setResult(mManufacturer);
                 }
             }
         });
-        hookMethod(mGetDeviceMethod, new IMethodHook() {
-            @Override
-            public void before(HookParam param) {
-                param.setResult(mDevice);
-            }
-        });
-        hookMethod(mGetModelMethod, new IMethodHook() {
-            @Override
-            public void before(HookParam param) {
-                param.setResult(mModel);
-            }
-        });
-        hookMethod(mGetManufacturerMethod, new IMethodHook() {
-            @Override
-            public void before(HookParam param) {
-                param.setResult(mManufacturer);
-            }
-        });
+        if (!mDevice.isEmpty()) {
+            hookMethod(mGetDeviceMethod, new IMethodHook() {
+                @Override
+                public void before(HookParam param) {
+                    param.setResult(mDevice);
+                }
+            });
+        }
+        if (!mModel.isEmpty()) {
+            hookMethod(mGetModelMethod, new IMethodHook() {
+                @Override
+                public void before(HookParam param) {
+                    param.setResult(mModel);
+                }
+            });
+        }
+        if (!mManufacturer.isEmpty()) {
+            hookMethod(mGetManufacturerMethod, new IMethodHook() {
+                @Override
+                public void before(HookParam param) {
+                    param.setResult(mManufacturer);
+                }
+            });
+        }
 
     }
 }

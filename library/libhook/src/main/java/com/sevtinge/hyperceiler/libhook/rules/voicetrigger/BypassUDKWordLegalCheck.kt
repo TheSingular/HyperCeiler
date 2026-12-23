@@ -125,6 +125,7 @@ object BypassUDKWordLegalCheck : BaseHook() {
             bypassOnlineAccuracyResult?.createHook {
                 returnConstant(
                     "{\"data\":{\"status\":0,\"msg\":\"\",\"accuracy\":\"" + String.format(
+                        java.util.Locale.US,
                         "%.1f",
                         accUser
                     ) + "\"}}"

@@ -162,6 +162,15 @@ public class NewUnPhraseLimit extends BaseHook {
             @Override
             public void before(HookParam param) {
                 Activity activity = (Activity) param.getThisObject();
+                View clicked = (View) param.getArgs()[0];
+                if (clicked == null) return;
+                int addBtnId = activity.getResources().getIdentifier("add_phrase", "id", activity.getPackageName());
+                if (addBtnId == 0) {
+                    addBtnId = activity.getResources().getIdentifier("fab_add", "id", activity.getPackageName());
+                }
+                if (addBtnId != 0 && clicked.getId() != addBtnId) {
+                    return;
+                }
                 Intent intent = new Intent(activity, AddPhraseActivity);
                 intent.setAction("com.miui.intent.action.PHRASE_ADD");
                 activity.startActivityForResult(intent, 0);

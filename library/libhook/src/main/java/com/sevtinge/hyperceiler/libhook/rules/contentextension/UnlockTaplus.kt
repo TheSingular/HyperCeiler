@@ -27,13 +27,22 @@ import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createHook
 
 object UnlockTaplus : BaseHook() {
     override fun init() {
+        val origIsTablet = ThreadLocal<Any?>()
         loadClass("com.miui.contentextension.setting.activity.MainSettingsActivity")
             .findMethod {
                 name("getFragment")
             }.createHook {
-                setStaticObjectField(
-                    clazzMiuiBuild, "IS_TABLET", false
-                )
+                before {
+                    origIsTablet.set(getStaticObjectField(clazzMiuiBuild, "IS_TABLET"))
+                    setStaticObjectField(clazzMiuiBuild, "IS_TABLET", false)
+                }
+                after {
+                    val orig = origIsTablet.get()
+                    origIsTablet.remove()
+                    if (orig != null) {
+                        setStaticObjectField(clazzMiuiBuild, "IS_TABLET", orig)
+                    }
+                }
             }
     }
 }

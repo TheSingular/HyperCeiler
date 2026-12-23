@@ -39,29 +39,25 @@ import org.lsposed.hiddenapibypass.HiddenApiBypass
 
 
 object AutoNfc : BaseHook() {
-    private var isNeed: String = ""
+    @Volatile
+    private var enabledByHook: Boolean = false
+    private var activeActivities: Int = 0
 
     @SuppressLint("SuspiciousIndentation")
     override fun init() {
 
         Activity::class.java.afterHookMethod("onCreate", Bundle::class.java) { param ->
-            if (isNeed.endsWith("+onDestroy") || isNeed == "") {
+            activeActivities++
+            if (activeActivities == 1) {
                 createHook(param)
             }
-            isNeed += "+onCreate"
         }
 
-        Activity::class.java.beforeHookMethod("onPause") { param ->
-            isNeed += "+onPause"
-            if (isNeed.endsWith("+onPause+onPause")) {
+        Activity::class.java.beforeHookMethod("onDestroy") { _ ->
+            activeActivities = (activeActivities - 1).coerceAtLeast(0)
+            if (activeActivities == 0 && enabledByHook) {
                 destroyHook()
-                isNeed += "+onDestroy"
             }
-        }
-
-        Activity::class.java.beforeHookMethod("onDestroy") { param ->
-            if (isNeed.endsWith("+onPause")) destroyHook()
-            isNeed += "+onDestroy"
         }
 
         setResReplacement(
@@ -77,53 +73,43 @@ object AutoNfc : BaseHook() {
             R.string.tsmclient_nfc_turn_on_manually
         )
     }
-    /*
-        fun initResource(resparam: XC_InitPackageResources.InitPackageResourcesParam) {
-            val moduleRes = XModuleResources.createInstance(mModulePath, resparam.res)
-            resparam.res.setReplacement(
-                "com.miui.tsmclient",
-                "string",
-                "nfc_off_hint",
-                moduleRes.fwd(R.string.tsmclient_nfc_turning_on)
-            )
-            resparam.res.setReplacement(
-                "com.miui.tsmclient",
-                "string",
-                "immediately_open",
-                moduleRes.fwd(R.string.tsmclient_nfc_turn_on_manually)
-            )
-        }*/
 
-    private fun createHook (param: HookParam) {
+    private fun createHook(param: HookParam) {
         EzXposed.initAppContext()
-        NfcAdapter.getDefaultAdapter(EzXposed.appContext).let { nfcAdapter ->
-            if (nfcAdapter.isEnabled) return
-            HiddenApiBypass.invoke(NfcAdapter::class.java, nfcAdapter, "enable")
-            val activity = param.thisObject as Activity
-            if (activity.javaClass.name != "com.miui.tsmclient.ui.quick.DoubleClickActivity") return
-            MainScope().launch {
-                waitNFCEnable(EzXposed.appContext, nfcAdapter)
-                val targetClass = param.thisObject.javaClass
-                Fields.find(targetClass).filterByType(Boolean::class.java).toList().last()
-                    .setBoolean(param.thisObject, false)
-                val ctaHelperClazz = findClass("com.miui.tsmclient.entity.CTAHelper")
-                Fields.find(targetClass).filterByType(ctaHelperClazz).first()
-                    .get(param.thisObject)!!.callMethod("check")
-            }
+        val nfcAdapter = NfcAdapter.getDefaultAdapter(EzXposed.appContext) ?: return
+        if (nfcAdapter.isEnabled) {
+            enabledByHook = false
+            return
+        }
+        HiddenApiBypass.invoke(NfcAdapter::class.java, nfcAdapter, "enable")
+        enabledByHook = true
+        val activity = param.thisObject as Activity
+        if (activity.javaClass.name != "com.miui.tsmclient.ui.quick.DoubleClickActivity") return
+        MainScope().launch {
+            waitNFCEnable(EzXposed.appContext, nfcAdapter)
+            val targetClass = param.thisObject.javaClass
+            Fields.find(targetClass).filterByType(Boolean::class.java).toList().last()
+                .setBoolean(param.thisObject, false)
+            val ctaHelperClazz = findClass("com.miui.tsmclient.entity.CTAHelper")
+            Fields.find(targetClass).filterByType(ctaHelperClazz).first()
+                .get(param.thisObject)!!.callMethod("check")
         }
     }
 
     private fun destroyHook() {
-        NfcAdapter.getDefaultAdapter(EzXposed.appContext).let { nfcAdapter ->
-            HiddenApiBypass.invoke(NfcAdapter::class.java, nfcAdapter, "disable")
-        }
+        enabledByHook = false
+        val nfcAdapter = NfcAdapter.getDefaultAdapter(EzXposed.appContext) ?: return
+        HiddenApiBypass.invoke(NfcAdapter::class.java, nfcAdapter, "disable")
     }
 
     private suspend fun waitNFCEnable(context: Context, nfcAdapter: NfcAdapter) {
-        repeat(15) {
-            if (!nfcAdapter.isEnabled) delay(300) else return@repeat
-            if (it == 14)
-                Toast.makeText(context, R.string.tsmclient_nfc_turn_on_failed, Toast.LENGTH_SHORT).show()
+        for (i in 0 until 15) {
+            if (nfcAdapter.isEnabled) return
+            delay(300)
+        }
+        if (!nfcAdapter.isEnabled) {
+            val modRes = com.sevtinge.hyperceiler.libhook.utils.hookapi.tool.AppsTool.getModuleRes(context)
+            Toast.makeText(context, modRes.getString(R.string.tsmclient_nfc_turn_on_failed), Toast.LENGTH_SHORT).show()
         }
     }
 }

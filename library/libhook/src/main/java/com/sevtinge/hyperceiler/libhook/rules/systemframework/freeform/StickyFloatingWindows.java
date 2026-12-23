@@ -47,49 +47,64 @@ public class StickyFloatingWindows extends BaseHook {
 
     public static ConcurrentHashMap<String, Pair<Float, Rect>> fwApps = new ConcurrentHashMap<>();
 
+    private static boolean hasDeclaredMethod(Class<?> clazz, String methodName) {
+        if (clazz == null) return false;
+        for (java.lang.reflect.Method m : clazz.getDeclaredMethods()) {
+            if (methodName.equals(m.getName())) return true;
+        }
+        return false;
+    }
+
     @Override
     public void init() {
         final List<String> fwBlackList = new ArrayList<>();
         fwBlackList.add("com.miui.securitycenter");
         fwBlackList.add("com.miui.home");
         Class<?> MiuiMultiWindowUtils = findClass("android.util.MiuiMultiWindowUtils");
-        hookAllMethods("com.android.server.wm.ActivityStarterInjector", "modifyLaunchActivityOptionIfNeed", new IMethodHook() {
-            @Override
-            public void after(HookParam param) {
-                if (param.getArgs().length != 8) return;
-                Intent intent = (Intent) param.getArgs()[5];
-                Object activityRecord = param.getArgs()[7];
-                Intent recordIntent = (Intent) getObjectField(activityRecord, "intent");
-                String recordPackageName = recordIntent.getComponent().getPackageName();
-                String packageName = intent.getComponent().getPackageName();
-                if (recordPackageName.equals(packageName)) {
-                    // 如果是相同应用跳转就忽略,防止出现全屏应用跳转页面之后变成小窗的情况
-                    return;
-                }
-                if (intent == null || intent.getComponent() == null) return;
-                ActivityOptions options = (ActivityOptions) param.getResult();
-                String pkgName = intent.getComponent().getPackageName();
-                if (fwBlackList.contains(pkgName)) return;
-                Context mContext;
-                try {
-                    mContext = (Context) getObjectField(param.getArgs()[0], "mContext");
-                } catch (Throwable ignore) {
-                    mContext = (Context) getObjectField(getObjectField(param.getArgs()[0], "mService"), "mContext");
-                }
-                if (fwApps.containsKey(pkgName)) {
-                    try {
-                        if (MiuiMultiWindowUtils == null) {
-                            XposedLog.e(TAG, getPackageName(), "Cannot find MiuiMultiWindowUtils class");
-                            return;
+        Class<?> activityStarterInjector = findClassIfExists("com.android.server.wm.ActivityStarterInjector");
+        if (activityStarterInjector != null && hasDeclaredMethod(activityStarterInjector, "modifyLaunchActivityOptionIfNeed")) {
+            hookAllMethods(activityStarterInjector, "modifyLaunchActivityOptionIfNeed", new IMethodHook() {
+                @Override
+                public void after(HookParam param) {
+                    if (param.getArgs().length != 8) return;
+                    Intent intent = (Intent) param.getArgs()[5];
+                    if (intent == null || intent.getComponent() == null) return;
+                    Object activityRecord = param.getArgs()[7];
+                    if (activityRecord != null) {
+                        Intent recordIntent = (Intent) getObjectField(activityRecord, "intent");
+                        if (recordIntent != null && recordIntent.getComponent() != null) {
+                            String recordPackageName = recordIntent.getComponent().getPackageName();
+                            String packageName = intent.getComponent().getPackageName();
+                            if (recordPackageName.equals(packageName)) {
+                                // 如果是相同应用跳转就忽略,防止出现全屏应用跳转页面之后变成小窗的情况
+                                return;
+                            }
                         }
-                        options = patchActivityOptions(mContext, options, pkgName, MiuiMultiWindowUtils);
-                        param.setResult(options);
-                    } catch (Throwable t) {
-                        XposedLog.w(TAG, "", t);
+                    }
+                    ActivityOptions options = (ActivityOptions) param.getResult();
+                    String pkgName = intent.getComponent().getPackageName();
+                    if (fwBlackList.contains(pkgName)) return;
+                    Context mContext;
+                    try {
+                        mContext = (Context) getObjectField(param.getArgs()[0], "mContext");
+                    } catch (Throwable ignore) {
+                        mContext = (Context) getObjectField(getObjectField(param.getArgs()[0], "mService"), "mContext");
+                    }
+                    if (fwApps.containsKey(pkgName)) {
+                        try {
+                            if (MiuiMultiWindowUtils == null) {
+                                XposedLog.e(TAG, getPackageName(), "Cannot find MiuiMultiWindowUtils class");
+                                return;
+                            }
+                            options = patchActivityOptions(mContext, options, pkgName, MiuiMultiWindowUtils);
+                            param.setResult(options);
+                        } catch (Throwable t) {
+                            XposedLog.w(TAG, "", t);
+                        }
                     }
                 }
-            }
-        });
+            });
+        }
 
         hookAllMethods("com.android.server.wm.ActivityTaskSupervisor", "startActivityFromRecents", new IMethodHook() {
 
@@ -123,42 +138,48 @@ public class StickyFloatingWindows extends BaseHook {
             }
         });
 
-        hookAllMethods("com.android.server.wm.MiuiFreeFormGestureController", "notifyFullScreenWidnowModeStart", new IMethodHook() {
-            @Override
-            public void before(HookParam param) {
-                if (param.getArgs().length != 3) return;
-                String pkgName = (String) callMethod(param.getArgs()[1], "getStackPackageName");
-                Object skipClear = getAdditionalInstanceField(param.getThisObject(), "skipFreeFormStateClear");
-                boolean skipFreeFormStateClear = false;
-                if (skipClear != null) {
-                    skipFreeFormStateClear = (boolean) skipClear;
-                }
-                if (!skipFreeFormStateClear) {
-                    if (fwBlackList.contains(pkgName)) return;
-                    if (fwApps.remove(pkgName) != null) {
-                        storeFwAppsInSetting((Context) getObjectField(getObjectField(param.getThisObject(), "mService"), "mContext"));
+        Class<?> gestureController = findClassIfExists("com.android.server.wm.MiuiFreeFormGestureController");
+        if (gestureController != null && hasDeclaredMethod(gestureController, "notifyFullScreenWidnowModeStart")) {
+            hookAllMethods(gestureController, "notifyFullScreenWidnowModeStart", new IMethodHook() {
+                @Override
+                public void before(HookParam param) {
+                    if (param.getArgs().length != 3) return;
+                    String pkgName = (String) callMethod(param.getArgs()[1], "getStackPackageName");
+                    Object skipClear = getAdditionalInstanceField(param.getThisObject(), "skipFreeFormStateClear");
+                    boolean skipFreeFormStateClear = false;
+                    if (skipClear != null) {
+                        skipFreeFormStateClear = (boolean) skipClear;
                     }
-                } else {
-                    setAdditionalInstanceField(param.getThisObject(), "skipFreeFormStateClear", false);
+                    if (!skipFreeFormStateClear) {
+                        if (fwBlackList.contains(pkgName)) return;
+                        if (fwApps.remove(pkgName) != null) {
+                            storeFwAppsInSetting((Context) getObjectField(getObjectField(param.getThisObject(), "mService"), "mContext"));
+                        }
+                    } else {
+                        setAdditionalInstanceField(param.getThisObject(), "skipFreeFormStateClear", false);
+                    }
                 }
-            }
-        });
+            });
+        }
 
-        hookAllMethods("com.android.server.wm.ActivityTaskManagerService", "launchSmallFreeFormWindow", new IMethodHook() {
-            @Override
-            public void after(HookParam param) {
-                Object taskId = getObjectField(param.getArgs()[0], "taskId");
-                Object mMiuiFreeFormManagerService = getObjectField(param.getThisObject(), "mMiuiFreeFormManagerService");
-                Object miuiFreeFormActivityStack = callMethod(mMiuiFreeFormManagerService, "getMiuiFreeFormActivityStack", taskId);
-                String pkgName = (String) callMethod(miuiFreeFormActivityStack, "getStackPackageName");
-                if (fwBlackList.contains(pkgName)) return;
-                if (!fwApps.containsKey(pkgName)) {
-                    fwApps.put(pkgName, new Pair<>(0f, null));
-                    Context mContext = (Context) getObjectField(param.getThisObject(), "mContext");
-                    storeFwAppsInSetting(mContext);
+        Class<?> atmsClass = findClassIfExists("com.android.server.wm.ActivityTaskManagerService");
+        if (atmsClass != null && hasDeclaredMethod(atmsClass, "launchSmallFreeFormWindow")) {
+            hookAllMethods(atmsClass, "launchSmallFreeFormWindow", new IMethodHook() {
+                @Override
+                public void after(HookParam param) {
+                    Object taskId = getObjectField(param.getArgs()[0], "taskId");
+                    Object mMiuiFreeFormManagerService = getObjectField(param.getThisObject(), "mMiuiFreeFormManagerService");
+                    Object miuiFreeFormActivityStack = callMethod(mMiuiFreeFormManagerService, "getMiuiFreeFormActivityStack", taskId);
+                    String pkgName = (String) callMethod(miuiFreeFormActivityStack, "getStackPackageName");
+                    if (fwBlackList.contains(pkgName)) return;
+                    if (!fwApps.containsKey(pkgName)) {
+                        fwApps.put(pkgName, new Pair<>(0f, null));
+                        Context mContext = (Context) getObjectField(param.getThisObject(), "mContext");
+                        storeFwAppsInSetting(mContext);
+                    }
                 }
-            }
-        });
+            });
+        }
 
         findAndHookMethod("com.android.server.wm.ActivityTaskManagerService", "onSystemReady", new IMethodHook() {
             @Override

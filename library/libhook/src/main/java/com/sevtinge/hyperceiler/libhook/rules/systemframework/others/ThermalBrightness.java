@@ -47,9 +47,10 @@ public class ThermalBrightness extends BaseHook {
                 new IMethodHook() {
                     @Override
                     public void after(HookParam param) {
-                        setBooleanField(param, "SUPPORT_TEMEPERATURE_CONTROL", false);
-                        setBooleanField(param, "mThermalBrightnessControlAvailable", false);
-                        setBooleanField(param, "mApplyThermalBrightnessRate", false);
+                        Object target = param.getThisObject();
+                        setBooleanFieldIfExists(target, "SUPPORT_TEMEPERATURE_CONTROL", false);
+                        setBooleanFieldIfExists(target, "mThermalBrightnessControlAvailable", false);
+                        setBooleanFieldIfExists(target, "mApplyThermalBrightnessRate", false);
                     }
                 }
             );
@@ -63,7 +64,7 @@ public class ThermalBrightness extends BaseHook {
                 new IMethodHook() {
                     @Override
                     public void after(HookParam param) {
-                        setBooleanField(param, "SUPPORT_TEMEPERATURE_CONTROL", false);
+                        setBooleanFieldIfExists(param.getThisObject(), "SUPPORT_TEMEPERATURE_CONTROL", false);
                     }
                 }
             );
@@ -87,6 +88,13 @@ public class ThermalBrightness extends BaseHook {
         hookReturnConstant(displayPowerControllerImpl, "updateThermalBrightness", null, float.class);
         hookReturnConstant(thermalBrightnessController, "updateThermalBrightnessIfNeeded", false);
         hookReturnConstant(thermalBrightnessController, "updateConditionState", null, int.class);
+    }
+
+    private static void setBooleanFieldIfExists(Object target, String fieldName, boolean value) {
+        if (target == null) return;
+        if (findFieldIfExists(target.getClass(), fieldName) != null) {
+            setBooleanField(target, fieldName, value);
+        }
     }
 
     // These classes and methods differ between ROMs, so a missing target must only

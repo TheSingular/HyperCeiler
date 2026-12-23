@@ -26,7 +26,9 @@ import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
 public class UnlockMiShare extends BaseHook {
     @Override
     public void init() {
-        hookAllMethods("com.miui.circulate.world.auth.AuthUtil", "doPermissionCheck", new IMethodHook() {
+        Class<?> authUtil = findClassIfExists("com.miui.circulate.world.auth.AuthUtil");
+        if (authUtil == null) return;
+        hookAllMethods(authUtil, "doPermissionCheck", new IMethodHook() {
             @Override
             public void before(HookParam param) {
                 param.setResult(null);

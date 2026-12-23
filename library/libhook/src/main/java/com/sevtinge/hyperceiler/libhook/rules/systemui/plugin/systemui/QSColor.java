@@ -47,21 +47,34 @@ public class QSColor extends BaseHook {
         String TAG = "QSColor";
         load();
         if (small) {
-            try {
-                findAndHookConstructor("miui.systemui.controlcenter.qs.tileview.QSTileItemIconView", classLoader, Context.class, Context.class, AttributeSet.class, new IMethodHook() {
-                    @Override
-                    public void after(HookParam param) {
-                        setObjectReplacement("miui.systemui.plugin", "color", "qs_icon_enabled_color", color);
-                    }
-                });
-            } catch (Exception | Error ignore) {
-                findAndHookConstructor("miui.systemui.controlcenter.qs.tileview.QSTileItemIconView", classLoader, Context.class, Context.class, boolean.class, new IMethodHook() {
-                    @Override
-                    public void after(HookParam param) {
-                        setObjectReplacement("miui.systemui.plugin", "color", "qs_icon_enabled_color", color);
-                    }
-                });
+            // Avoid clobbering shared qs_icon_enabled_color when big-tile custom color is also enabled.
+            if (!big) {
+                try {
+                    findAndHookConstructor("miui.systemui.controlcenter.qs.tileview.QSTileItemIconView", classLoader, Context.class, Context.class, AttributeSet.class, new IMethodHook() {
+                        @Override
+                        public void after(HookParam param) {
+                            setObjectReplacement("miui.systemui.plugin", "color", "qs_icon_enabled_color", color);
+                        }
+                    });
+                } catch (Exception | Error ignore) {
+                    findAndHookConstructor("miui.systemui.controlcenter.qs.tileview.QSTileItemIconView", classLoader, Context.class, Context.class, boolean.class, new IMethodHook() {
+                        @Override
+                        public void after(HookParam param) {
+                            setObjectReplacement("miui.systemui.plugin", "color", "qs_icon_enabled_color", color);
+                        }
+                    });
+                }
             }
+            try {
+                hookAllMethods("miui.systemui.controlcenter.qs.tileview.QSTileItemIconView", classLoader, "setIcon", new IMethodHook() {
+                    @Override
+                    public void before(HookParam param) {
+                        if (findFieldIfExists(param.getThisObject().getClass(), "iconColor") != null) {
+                            setObjectField(param.getThisObject(), "iconColor", color);
+                        }
+                    }
+                });
+            } catch (Throwable ignore) {}
 
             // from YunZiA
             com.sevtinge.hyperceiler.libhook.base.BaseHook.findAndHookMethod("miui.systemui.controlcenter.qs.tileview.QSTileItemIconView", classLoader, "getActiveBackgroundDrawable", "com.android.systemui.plugins.qs.QSTile$State", new IMethodHook() {
@@ -87,12 +100,14 @@ public class QSColor extends BaseHook {
         }
 
         if (big) {
-            findAndHookConstructor("miui.systemui.controlcenter.qs.tileview.QSCardItemIconView", classLoader, Context.class, Context.class, AttributeSet.class, new IMethodHook() {
-                @Override
-                public void after(HookParam param) {
-                    setObjectReplacement("miui.systemui.plugin", "color", "qs_icon_enabled_color", bigColor);
-                }
-            });
+            if (!small) {
+                findAndHookConstructor("miui.systemui.controlcenter.qs.tileview.QSCardItemIconView", classLoader, Context.class, Context.class, AttributeSet.class, new IMethodHook() {
+                    @Override
+                    public void after(HookParam param) {
+                        setObjectReplacement("miui.systemui.plugin", "color", "qs_icon_enabled_color", bigColor);
+                    }
+                });
+            }
 
             findAndHookConstructor("miui.systemui.controlcenter.qs.tileview.QSCardItemView", classLoader, Context.class, AttributeSet.class, new IMethodHook() {
                 @Override
@@ -118,6 +133,7 @@ public class QSColor extends BaseHook {
                             return;
                         }
                         Drawable drawable = linearLayout.getContext().getTheme().getResources().getDrawable(id, linearLayout.getContext().getTheme());
+                        drawable = drawable.mutate();
                         drawable.setTint(bigBgColor);
                         linearLayout.setBackground(drawable);
                     }

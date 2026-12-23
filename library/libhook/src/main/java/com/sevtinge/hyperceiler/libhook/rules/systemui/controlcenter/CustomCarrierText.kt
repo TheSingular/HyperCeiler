@@ -45,36 +45,41 @@ object CustomCarrierText : BaseHook() {
         PrefsBridge.getStringAsInt("system_ui_control_center_hide_operator", 0)
     }
 
+    private val trackedCarrierLabels = java.util.Collections.synchronizedSet(
+        java.util.Collections.newSetFromMap(java.util.WeakHashMap<Any, Boolean>())
+    )
+
     override fun init() {
         loadClass("com.android.systemui.statusbar.policy.HDController").findMethod { name("isVisible") }.createBeforeHook { param ->
                 param.result = false
             }
 
+        TextView::class.java.findMethod {
+            name("setText")
+            parameterTypes(CharSequence::class.java)
+        }.createBeforeHook { param2 ->
+            if (trackedCarrierLabels.contains(param2.thisObject)) {
+                when (getOperator) {
+                    1 -> {
+                        var original = param2.args[0] as? CharSequence
+                        if (original != null) {
+                            original = original.toString().replace("  |  ", "")
+                            param2.args[0] = original.replace(" | ", "")
+                        }
+                    }
+                    2 -> param2.args[0] = ""
+                    3 -> param2.args[0] = PropUtils.getProp("persist.private.device_name")
+                }
+            }
+        }
+
         loadClass("com.android.systemui.statusbar.phone.MiuiKeyguardStatusBarView")
             .findMethod { name("onCarrierTextChanged") }
             .createBeforeHook { param ->
                 val carrierTextView = param.thisObject.getObjectField("mCarrierLabel")
-
-                TextView::class.java.findMethod {
-                    name("setText")
-                    parameterTypes(CharSequence::class.java)
-                }.createBeforeHook { param2 ->
-                        if (param2.thisObject == carrierTextView) {
-                            when (getOperator) {
-                                1 -> {
-                                    var original = param2.args[0] as? CharSequence
-                                    if (original != null) {
-                                        original = original.toString().replace("  |  ", "")
-                                        param2.args[0] = original.replace(" | ", "")
-                                    }
-                                }
-                                2 -> param2.args[0] = ""
-                                3 ->
-                                    param2.args[0] = PropUtils.getProp("persist.private.device_name")
-                            }
-
-                        }
-                    }
+                if (carrierTextView != null) {
+                    trackedCarrierLabels.add(carrierTextView)
+                }
             }
 
         when (getOperator) {

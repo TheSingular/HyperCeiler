@@ -70,6 +70,7 @@ object FocusNotifLyric : MusicBaseHook() {
     }
 
     override fun init() {
+        registerSuperLyricReceiver()
         // 拦截构建通知的函数
         if (!isShowNotific) {
             loadClass("com.android.systemui.statusbar.notification.row.NotifBindPipeline").findMethod { name("requestPipelineRun") }.createBeforeHook {

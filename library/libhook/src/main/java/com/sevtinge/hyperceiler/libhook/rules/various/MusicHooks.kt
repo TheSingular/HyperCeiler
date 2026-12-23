@@ -28,6 +28,7 @@ import kotlinx.coroutines.launch
 object MusicHooks : MusicBaseHook() {
 
     override fun init() {
+        registerSuperLyricReceiver()
         /*if (lpparam.packageName == "com.salt.music") {
             val clazz = loadClassOrNull("cn.lyric.getter.api.API")
             clazz?.constructorFinder()?.first()?.createHook {

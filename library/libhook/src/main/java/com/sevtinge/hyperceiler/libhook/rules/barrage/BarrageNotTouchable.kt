@@ -33,7 +33,10 @@ import java.lang.reflect.Method
 object BarrageNotTouchable : BaseHook() {
 
     override fun init() {
-        loadClass($$"com.xiaomi.barrage.utils.BarrageWindowUtils$ComputeInternalInsetsHandler")
+        val handlerClazz =
+            findClassIfExists($$"com.xiaomi.barrage.utils.BarrageWindowUtils$ComputeInternalInsetsHandler")
+                ?: return
+        handlerClazz
             .findMethod {
                 name("invoke")
                 notAbstract()

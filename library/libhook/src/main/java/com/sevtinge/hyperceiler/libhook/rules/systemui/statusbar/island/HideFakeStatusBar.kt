@@ -28,30 +28,30 @@ import android.graphics.Rect
 import android.service.notification.StatusBarNotification
 import android.view.View
 import android.widget.TextView
-import com.hchen.superlyricapi.SuperLyricData
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge
 import com.sevtinge.hyperceiler.libhook.appbase.systemui.MusicBaseHook
+import com.sevtinge.hyperceiler.libhook.base.BaseHook
 import com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreAndroidVersion
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.LazyClass.miuiConfigs
-import io.github.lingqiqi5211.ezhooktool.core.findMethod
 import io.github.lingqiqi5211.ezhooktool.core.callMethod
 import io.github.lingqiqi5211.ezhooktool.core.callStaticMethod
+import io.github.lingqiqi5211.ezhooktool.core.findMethod
+import io.github.lingqiqi5211.ezhooktool.core.loadClass
+import io.github.lingqiqi5211.ezhooktool.xposed.EzXposed
+import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createAfterHook
+import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createBeforeHook
+import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createHook
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getBooleanFieldOrNull
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getObjectField
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getObjectFieldAs
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getObjectFieldOrNull
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getObjectFieldOrNullAs
-import io.github.lingqiqi5211.ezhooktool.core.findMethod
-import io.github.lingqiqi5211.ezhooktool.core.loadClass
-import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createAfterHook
-import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createBeforeHook
-import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createHook
 import kotlinx.coroutines.flow.MutableStateFlow
 
 @SuppressLint("StaticFieldLeak")
 // author git@wuyou-123
 // co-author git@lingqiqi5211
-object HideFakeStatusBar : MusicBaseHook() {
+object HideFakeStatusBar : BaseHook() {
     private var mStatusBarLeftContainer: View? = null
     private var mFocusedNotLine: View? = null
     private var mClockSeat: View? = null
@@ -93,18 +93,12 @@ object HideFakeStatusBar : MusicBaseHook() {
 
     }
 
-    override fun onSuperLyric(packageName: String?, data: SuperLyricData) {
-    }
-
-    override fun onStop() {
-    }
-
     override fun init() {
         // 点击显示时间
         loadClass("android.app.Application").findMethod { name("onCreate") }.createAfterHook {
                 val mFilter = IntentFilter()
-                mFilter.addAction("$CHANNEL_ID.actions.switchClockStatus")
-                context.registerReceiver(object : BroadcastReceiver() {
+                mFilter.addAction("${MusicBaseHook.CHANNEL_ID}.actions.switchClockStatus")
+                EzXposed.appContext.registerReceiver(object : BroadcastReceiver() {
                     override fun onReceive(context: Context?, intent: Intent?) {
                         showCLock = !showCLock
                         updateLayout()
@@ -139,14 +133,10 @@ object HideFakeStatusBar : MusicBaseHook() {
 
         miuiNotificationClass.findMethod {
             name("updateBigTimeColor")
-        }.createHook {
-            replace {
-                if (isShowingFocusedLyric) {
-                    // 显示歌词的时候取消设置大时钟颜色(假时钟动画会设置颜色,显示歌词的时候取消了假时钟动画,所以可能会下拉通知栏之后时间是黑色)
-                    null
-                } else {
-                    invokeSuperMethod(it.executable.name, it.thisObject)
-                }
+        }.createBeforeHook {
+            if (isShowingFocusedLyric) {
+                // 显示歌词的时候取消设置大时钟颜色(假时钟动画会设置颜色,显示歌词的时候取消了假时钟动画,所以可能会下拉通知栏之后时间是黑色)
+                it.result = null
             }
         }
 
@@ -228,7 +218,7 @@ object HideFakeStatusBar : MusicBaseHook() {
                 before {
                     // 焦点通知更新的事件,通过这个判断当前展示的焦点通知是不是歌词
                     val sbn = it.args[0]?.getObjectFieldOrNullAs<StatusBarNotification?>("sbn") ?: return@before
-                    isLyric.value = sbn.notification?.channelId == CHANNEL_ID
+                    isLyric.value = sbn.notification?.channelId == MusicBaseHook.CHANNEL_ID
                     updateLayout()
                 }
             }
