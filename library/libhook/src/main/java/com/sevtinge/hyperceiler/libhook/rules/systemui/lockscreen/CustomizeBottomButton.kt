@@ -69,7 +69,7 @@ object CustomizeBottomButton : BaseHook() {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun replaceFlashlightButton() {
-        lateinit var flashlightController: FlashlightController
+        var flashlightController: FlashlightController? = null
 
         var downTime = 0L
         var leftButton: ImageView? = null
@@ -86,7 +86,7 @@ object CustomizeBottomButton : BaseHook() {
                 MotionEvent.ACTION_UP -> {
                     view.animate().setDuration(100).scaleX(1F).scaleY(1F).withEndAction {
                         if (SystemClock.uptimeMillis() - downTime >= 400) {
-                            flashlightController.toggleFlashlight()
+                            flashlightController?.toggleFlashlight()
                             leftButton?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                         }
                     }
@@ -104,13 +104,10 @@ object CustomizeBottomButton : BaseHook() {
             leftButton?.run {
                 val action = action@{
                     val isInnerEnabled = getAdditionalInstanceFieldAs<Boolean?>("isEnabled")
-                    if (isInnerEnabled != null) {
-                        if (isInnerEnabled == isEnabled) {
-                            return@action
-                        } else {
-                            setAdditionalInstanceField("isEnabled", isEnabled)
-                        }
+                    if (isInnerEnabled == isEnabled) {
+                        return@action
                     }
+                    setAdditionalInstanceField("isEnabled", isEnabled)
 
                     setImageDrawable(if (isEnabled) onDrawable else offDrawable)
                 }
@@ -170,7 +167,7 @@ object CustomizeBottomButton : BaseHook() {
                 XposedLog.d(TAG, lpparam.packageName, "notifyKeyguardState($showing, $occluded)")
 
                 if (showing && !occluded) {
-                    resetImageDrawable(flashlightController.isEnabled(), true)
+                    resetImageDrawable(flashlightController?.isEnabled() == true, true)
                     FlashlightController.addListener(flashlightListener)
                 } else {
                     FlashlightController.removeListener(flashlightListener)
@@ -196,18 +193,23 @@ object CustomizeBottomButton : BaseHook() {
                     flashlightController = MiuiStub.sysUIProvider.flashlightController
 
                     val context = MiuiStub.baseProvider.context
-                    AppsTool.getModuleRes(context)
                     chargeImage(param, context)
                 }
             }
 
             afterHookMethod("updateLeftIcon") { param ->
-                param.thisObject.getObjectFieldAs<ImageView?>("mLeftButton")?.also {
-                        resetImageDrawable(false, false)
-                        bindLeftButton(it)
-                    }
                 val context = MiuiStub.baseProvider.context
                 chargeImage(param, context)
+                val button = param.thisObject.getObjectFieldAs<ImageView?>("mLeftButton")
+                if (button != null) {
+                    bindLeftButton(button)
+                } else {
+                    leftButton = null
+                }
+                resetImageDrawable(
+                    flashlightController?.isEnabled() == true,
+                    false
+                )
             }
         }
 

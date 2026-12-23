@@ -29,7 +29,7 @@ import java.lang.reflect.Method;
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
 
 public class UseAndroidPackageInstaller extends BaseHook {
-    static boolean fakeCts = false;
+    private static final ThreadLocal<Integer> FAKE_CTS_DEPTH = ThreadLocal.withInitial(() -> 0);
 
     @Override
     public void init() {
@@ -42,8 +42,10 @@ public class UseAndroidPackageInstaller extends BaseHook {
         findAndHookMethod(PackageManagerServiceImpl, "isCTS", new IMethodHook() {
             @Override
             public void before(HookParam param) {
-                // logD(TAG, packageName,"fakeCTS:"+ fakeCts);
-                param.setResult(fakeCts);
+                Integer depth = FAKE_CTS_DEPTH.get();
+                if (depth != null && depth > 0) {
+                    param.setResult(true);
+                }
             }
         });
 
@@ -51,16 +53,22 @@ public class UseAndroidPackageInstaller extends BaseHook {
         for (Method method : methods) {
             String name = method.getName();
             if ("hookChooseBestActivity".equals(name) || "updateDefaultPkgInstallerLocked".equals(name) || "assertValidApkAndInstaller".equals(name)) {
-                // logD(TAG, packageName,"hook " + name);
                 hookMethod(method, new IMethodHook() {
                     @Override
                     public void before(HookParam param) {
-                        fakeCts = true;
+                        Integer depth = FAKE_CTS_DEPTH.get();
+                        FAKE_CTS_DEPTH.set((depth == null ? 0 : depth) + 1);
                     }
 
                     @Override
                     public void after(HookParam param) {
-                        fakeCts = false;
+                        Integer depth = FAKE_CTS_DEPTH.get();
+                        int next = (depth == null ? 0 : depth) - 1;
+                        if (next <= 0) {
+                            FAKE_CTS_DEPTH.remove();
+                        } else {
+                            FAKE_CTS_DEPTH.set(next);
+                        }
                     }
                 });
 

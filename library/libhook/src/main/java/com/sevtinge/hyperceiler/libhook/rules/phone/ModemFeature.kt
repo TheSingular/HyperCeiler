@@ -21,27 +21,27 @@ package com.sevtinge.hyperceiler.libhook.rules.phone
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
 import io.github.lingqiqi5211.ezhooktool.core.findMethod
 import io.github.lingqiqi5211.ezhooktool.core.loadClass
-import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createAfterHook
+import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createBeforeHook
 
 object ModemFeature : BaseHook() {
     override fun init() {
         runCatching {
-            loadClass("com.android.phone.FiveGManagerBase").findMethod { name("getModemFeatureMode") }.createAfterHook {
-                    it.args[0] = -1
-                    it.result = true
-                }
+            loadClass("com.android.phone.FiveGManagerBase").findMethod { name("getModemFeatureMode") }.createBeforeHook {
+                it.args[0] = -1
+                it.result = 1
+            }
         }
 
         runCatching {
-            loadClass("com.android.phone.MiuiPhoneUtils").findMethod { name("isModemFeatureSupported") }.createAfterHook {
-                    it.args[0] = -1
-                }
+            loadClass("com.android.phone.MiuiPhoneUtils").findMethod { name("isModemFeatureSupported") }.createBeforeHook {
+                it.args[0] = -1
+            }
         }
 
         runCatching {
-            loadClass("com.android.phone.MiuiPhoneUtils").findMethod { name("getModemFeatureFromDb") }.createAfterHook {
-                        it.args[0] = -1
-                    }
+            loadClass("com.android.phone.MiuiPhoneUtils").findMethod { name("getModemFeatureFromDb") }.createBeforeHook {
+                it.args[0] = -1
+            }
         }
     }
 }

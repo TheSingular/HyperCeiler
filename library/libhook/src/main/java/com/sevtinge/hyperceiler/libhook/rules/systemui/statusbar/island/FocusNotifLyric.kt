@@ -78,6 +78,7 @@ object FocusNotifLyric : MusicBaseHook() {
     }
 
     override fun init() {
+        registerSuperLyricReceiver()
         registerHotReloadCleanup(notificationScope::cancel)
         getHotReloadRuntimeState(STATE_SCROLLING_TEXT_VIEW, TextView::class.java)
             ?.let(::installNoopRestartCallback)
@@ -88,7 +89,6 @@ object FocusNotifLyric : MusicBaseHook() {
             runnablePool.clear()
             focusTextViewList.clear()
         }
-
         // 拦截构建通知的函数
         if (!isShowNotific) {
             loadClass("com.android.systemui.statusbar.notification.row.NotifBindPipeline").findMethod { name("requestPipelineRun") }.createBeforeHook {

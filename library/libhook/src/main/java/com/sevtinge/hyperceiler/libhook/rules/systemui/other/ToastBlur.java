@@ -50,10 +50,20 @@ public class ToastBlur extends BaseHook {
                 Context mContext = mView.getContext();
                 if (ToastStub != null) {
                     Object toastStub = callStaticMethod(ToastStub, "get");
-                    try {
-                        callMethod(toastStub, "addBlur", new Class[]{View.class, Context.class, boolean.class}, mView, mContext, false);
-                    } catch (NoSuchMethodError e) {
-                        callMethod(toastStub, "addBlur", new Class[]{View.class, WeakReference.class, boolean.class}, mView, new WeakReference<>(mContext), false);
+                    if (toastStub == null) return;
+                    if (findMethodExactIfExists(toastStub.getClass(), "addBlur", View.class, WeakReference.class, boolean.class) != null) {
+                        callMethod(toastStub, "addBlur", mView, new WeakReference<>(mContext), false);
+                    } else if (findMethodExactIfExists(toastStub.getClass(), "addBlur", View.class, Context.class, boolean.class) != null) {
+                        callMethod(toastStub, "addBlur", mView, mContext, false);
+                    } else {
+                        try {
+                            callMethod(toastStub, "addBlur", mView, new WeakReference<>(mContext), false);
+                        } catch (Throwable ignored) {
+                            try {
+                                callMethod(toastStub, "addBlur", mView, mContext, false);
+                            } catch (Throwable ignored2) {
+                            }
+                        }
                     }
                 }
             }

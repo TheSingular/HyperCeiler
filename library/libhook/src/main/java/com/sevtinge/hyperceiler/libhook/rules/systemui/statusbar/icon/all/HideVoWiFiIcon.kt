@@ -35,8 +35,8 @@ object HideVoWiFiIcon : BaseHook() {
     override fun init() {
         loadClass($$"com.miui.interfaces.IOperatorCustomizedPolicy$OperatorConfig").constructors[0].createHook {
             after {
-                it.thisObject.setBooleanField("hideVowifi", hideVoWifi)
-                it.thisObject.setBooleanField("hideVolte", hideVolte)
+                if (hideVoWifi) it.thisObject.setBooleanField("hideVowifi", true)
+                if (hideVolte) it.thisObject.setBooleanField("hideVolte", true)
             }
         }
     }

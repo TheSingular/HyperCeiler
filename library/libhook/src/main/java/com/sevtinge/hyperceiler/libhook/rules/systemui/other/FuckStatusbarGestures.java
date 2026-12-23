@@ -36,14 +36,16 @@ public class FuckStatusbarGestures extends BaseHook {
             @Override
             public void after(HookParam param) {
                 try {
-                    Object mGestureRec = param.getThisObject()
+                    Field gestureRecField = param.getThisObject()
                             .getClass()
-                            .getDeclaredField("mGestureRec")
-                            .get(param.getThisObject());
+                            .getDeclaredField("mGestureRec");
+                    gestureRecField.setAccessible(true);
+                    Object mGestureRec = gestureRecField.get(param.getThisObject());
                     if (mGestureRec == null) return;
                     Field mFieldLogfile = mGestureRec
                             .getClass()
                             .getDeclaredField("mLogfile");
+                    mFieldLogfile.setAccessible(true);
                     String mLogfile = (String) mFieldLogfile.get(mGestureRec);
                     if (mLogfile == null) return;
                     String mLogfileDir = mLogfile.substring(0, mLogfile.lastIndexOf('/'));

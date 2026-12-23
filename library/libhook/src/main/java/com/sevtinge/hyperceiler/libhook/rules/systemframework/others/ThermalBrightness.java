@@ -45,9 +45,10 @@ public class ThermalBrightness extends BaseHook {
                 new IMethodHook() {
                     @Override
                     public void after(HookParam param) {
-                        setBooleanField(param, "SUPPORT_TEMEPERATURE_CONTROL", false);
-                        setBooleanField(param, "mThermalBrightnessControlAvailable", false);
-                        setBooleanField(param, "mApplyThermalBrightnessRate", false);
+                        Object target = param.getThisObject();
+                        setBooleanFieldIfExists(target, "SUPPORT_TEMEPERATURE_CONTROL", false);
+                        setBooleanFieldIfExists(target, "mThermalBrightnessControlAvailable", false);
+                        setBooleanFieldIfExists(target, "mApplyThermalBrightnessRate", false);
                     }
                 }
             );
@@ -61,7 +62,7 @@ public class ThermalBrightness extends BaseHook {
                 new IMethodHook() {
                     @Override
                     public void after(HookParam param) {
-                        setBooleanField(param, "SUPPORT_TEMEPERATURE_CONTROL", false);
+                        setBooleanFieldIfExists(param.getThisObject(), "SUPPORT_TEMEPERATURE_CONTROL", false);
                     }
                 }
             );
@@ -166,6 +167,13 @@ public class ThermalBrightness extends BaseHook {
             });
         } catch (NoSuchMethodException e) {
             XposedLog.e(TAG, getPackageName(), "Don't Have updateConditionState: " + e);
+        }
+    }
+
+    private static void setBooleanFieldIfExists(Object target, String fieldName, boolean value) {
+        if (target == null) return;
+        if (findFieldIfExists(target.getClass(), fieldName) != null) {
+            setBooleanField(target, fieldName, value);
         }
     }
 }

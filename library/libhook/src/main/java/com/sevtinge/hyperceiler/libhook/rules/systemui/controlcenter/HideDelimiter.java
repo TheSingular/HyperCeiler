@@ -217,44 +217,52 @@ public class HideDelimiter extends BaseHook {
             IMethodHook hideOperatorHook = new IMethodHook() {
                 @Override
                 public void after(HookParam param) {
-                    Object carrierView;
-                    TextView mCarrierText;
+                    Object carrierView = null;
                     try {
                         carrierView = getObjectField(param.getThisObject(), "carrierText");
                     } catch (Throwable e) {
-                        carrierView = getObjectField(param.getThisObject(), "mCarrierText");
+                        try {
+                            carrierView = getObjectField(param.getThisObject(), "mCarrierText");
+                        } catch (Throwable ignored) {
+                        }
                     }
-                    mCarrierText = (TextView) carrierView;
-                    mCarrierText.setVisibility(View.GONE);
+                    if (carrierView instanceof TextView mCarrierText) {
+                        mCarrierText.setVisibility(View.GONE);
+                    }
                 }
             };
 
-            boolean hookedFlaresInfo;
-            try {
-                hookAllMethods("com.android.systemui.controlcenter.phone.widget.ControlCenterStatusBar",
-                    "updateFlaresInfo", hideOperatorHook);
-                hookedFlaresInfo = true;
-            } catch (Throwable ingore) {
-                hookedFlaresInfo = false;
-            }
-            if (!hookedFlaresInfo) {
-                findAndHookMethod("com.android.systemui.controlcenter.phone.widget.ControlCenterStatusBar",
-                        "onFinishInflate", hideOperatorHook);
+            Class<?> ccStatusBar = findClassIfExists("com.android.systemui.controlcenter.phone.widget.ControlCenterStatusBar");
+            if (ccStatusBar != null) {
+                boolean hookedFlaresInfo;
+                try {
+                    hookAllMethods(ccStatusBar, "updateFlaresInfo", hideOperatorHook);
+                    hookedFlaresInfo = true;
+                } catch (Throwable ignore) {
+                    hookedFlaresInfo = false;
+                }
+                if (!hookedFlaresInfo && findMethodExactIfExists(ccStatusBar, "onFinishInflate") != null) {
+                    findAndHookMethod(ccStatusBar, "onFinishInflate", hideOperatorHook);
+                }
             }
 
-            findAndHookMethod("com.android.systemui.qs.MiuiNotificationHeaderView",
-                    "updateCarrierTextVisibility", hideOperatorHook);
-
-            try {
-                findAndHookMethod("com.android.systemui.qs.MiuiQSHeaderView",
-                    "updateCarrierVisibility", hideOperatorHook);
-                hookedFlaresInfo = true;
-            } catch (Throwable ingore) {
-                hookedFlaresInfo = false;
+            Class<?> notifHeader = findClassIfExists("com.android.systemui.qs.MiuiNotificationHeaderView");
+            if (notifHeader != null && findMethodExactIfExists(notifHeader, "updateCarrierTextVisibility") != null) {
+                findAndHookMethod(notifHeader, "updateCarrierTextVisibility", hideOperatorHook);
             }
-            if (!hookedFlaresInfo) {
-                findAndHookMethod("com.android.systemui.qs.MiuiQSHeaderView",
-                        "onFinishInflate", hideOperatorHook);
+
+            Class<?> qsHeader = findClassIfExists("com.android.systemui.qs.MiuiQSHeaderView");
+            if (qsHeader != null) {
+                boolean hookedQsHeader;
+                try {
+                    findAndHookMethod(qsHeader, "updateCarrierVisibility", hideOperatorHook);
+                    hookedQsHeader = true;
+                } catch (Throwable ignore) {
+                    hookedQsHeader = false;
+                }
+                if (!hookedQsHeader && findMethodExactIfExists(qsHeader, "onFinishInflate") != null) {
+                    findAndHookMethod(qsHeader, "onFinishInflate", hideOperatorHook);
+                }
             }
         }
     }

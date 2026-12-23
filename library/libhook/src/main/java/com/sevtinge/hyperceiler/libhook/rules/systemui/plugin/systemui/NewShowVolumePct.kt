@@ -41,6 +41,8 @@ import java.util.WeakHashMap
 object NewShowVolumePct {
 
     private val streamCache = WeakHashMap<Any, Int>()
+    @Volatile
+    private var nowLevel = -233
     @JvmStatic
     fun initLoader(classLoader: ClassLoader) {
         val volumePanelViewControllerClazz by lazy {
@@ -67,6 +69,7 @@ object NewShowVolumePct {
 
     private fun mVolumeDisable(clazz: Class<*>) {
         clazz.findMethod { name("dismissH") }.createAfterHook {
+                nowLevel = -233
                 removePct(mPct)
             }
     }
@@ -87,7 +90,6 @@ object NewShowVolumePct {
     @SuppressLint("SetTextI18n")
     private fun onProgressChanged(clazz: Class<*>, mSupportSV: Boolean) {
         clazz.findMethod { name("onProgressChanged") }.createAfterHook {
-                var nowLevel = -233
                 var mTag = 0
                 var currentLevel: Int
                 val seekBar = it.args[0] as SeekBar
@@ -129,6 +131,7 @@ object NewShowVolumePct {
 
                 val max = seekBar.max
                 val maxLevel = max / 1000
+                if (max <= 0 || maxLevel <= 0) return@createAfterHook
                 if (currentLevel != 0) {
                     val i3 = maxLevel - 1
                     currentLevel =

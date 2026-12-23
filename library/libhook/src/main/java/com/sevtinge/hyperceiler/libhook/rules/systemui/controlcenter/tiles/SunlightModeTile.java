@@ -100,6 +100,10 @@ public class SunlightModeTile extends TileUtils {
     private volatile boolean mIsListeningBroadcast = false;
     private volatile boolean mIsSunlightActive = false;
 
+    // 息屏广播接收器引用（确保 onScreenOff 可安全注销）
+    private volatile ScreenOffReceiver mActiveScreenOffReceiver;
+    private WeakReference<Context> mActiveReceiverContextRef;
+
     // 磁贴实例引用（用于从广播接收器刷新状态）
     private WeakReference<Object> mTileInstanceRef;
 
@@ -520,10 +524,13 @@ public class SunlightModeTile extends TileUtils {
 
         ScreenOffReceiver receiver = new ScreenOffReceiver(context, this);
         IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
-        context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
-        registerReceiverHotReloadCleanup(context, receiver);
+        Context appContext = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        appContext.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
+        registerReceiverHotReloadCleanup(appContext, receiver);
 
         ctx.setAdditionalField(FIELD_BROADCAST_RECEIVER, receiver);
+        mActiveScreenOffReceiver = receiver;
+        mActiveReceiverContextRef = new WeakReference<>(appContext);
         mIsListeningBroadcast = true;
 
         XposedLog.d(TAG, "Registered screen off receiver");
@@ -535,15 +542,24 @@ public class SunlightModeTile extends TileUtils {
     private void unregisterBroadcastReceiver(TileContext ctx, Context context) {
         if (!mIsListeningBroadcast) return;
 
-        BroadcastReceiver receiver = ctx.getAdditionalField(FIELD_BROADCAST_RECEIVER);
-        if (receiver != null) {
+        BroadcastReceiver receiver = ctx != null ? ctx.getAdditionalField(FIELD_BROADCAST_RECEIVER) : null;
+        if (receiver == null) {
+            receiver = mActiveScreenOffReceiver;
+        }
+        Context targetCtx = mActiveReceiverContextRef != null ? mActiveReceiverContextRef.get() : context;
+        if (targetCtx == null) targetCtx = context;
+        if (receiver != null && targetCtx != null) {
             try {
-                context.unregisterReceiver(receiver);
+                targetCtx.unregisterReceiver(receiver);
             } catch (IllegalArgumentException e) {
                 // 已经注销
             }
+        }
+        if (ctx != null) {
             ctx.removeAdditionalField(FIELD_BROADCAST_RECEIVER);
         }
+        mActiveScreenOffReceiver = null;
+        mActiveReceiverContextRef = null;
         mIsListeningBroadcast = false;
 
         XposedLog.d(TAG, "Unregistered screen off receiver");
@@ -570,6 +586,9 @@ public class SunlightModeTile extends TileUtils {
             setBrightnessMode(context, 1);
             setCustomBrightnessMode(context, 0);
         }
+
+        // 注销息屏广播接收器，避免泄漏
+        unregisterBroadcastReceiver(null, context);
 
         // 重置状态
         resetState();

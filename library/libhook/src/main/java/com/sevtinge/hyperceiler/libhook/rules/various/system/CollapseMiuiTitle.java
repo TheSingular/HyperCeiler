@@ -26,43 +26,36 @@ import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
 public class CollapseMiuiTitle extends BaseHook {
 
-    private Class<?> mActionBarCls;
-
     @Override
     public void init() {
         Class<?> abvCls = findClassIfExists("com.miui.internal.widget.AbsActionBarView");
-        mActionBarCls = findClassIfExists("miui.app.ActionBar");
-
         int opt = PrefsBridge.getStringAsInt("various_collapse_miui_title", 0);
+        final int expandState = resolveActionBarState("STATE_EXPAND", 1);
+        final int collapseState = resolveActionBarState("STATE_COLLAPSE", 0);
+        final int targetExpandState = (opt == 1 || opt == 3) ? collapseState : expandState;
 
         if (abvCls != null) {
-            final Object expandObj = resolveActionBarState(false);
-            final Object collapseObj = resolveActionBarState(true);
-            final int stateExpand = expandObj instanceof Integer i ? i : 1;
-            final int stateCollapse = collapseObj instanceof Integer i ? i : 0;
             hookAllConstructors(abvCls, new IMethodHook() {
                 @Override
                 public void after(HookParam param) {
-                    com.sevtinge.hyperceiler.libhook.base.BaseHook.setIntField(param.getThisObject(), "mExpandState", stateExpand);
-                    com.sevtinge.hyperceiler.libhook.base.BaseHook.setIntField(param.getThisObject(), "mInnerExpandState", stateCollapse);
-                    if (opt == 2)
-                        com.sevtinge.hyperceiler.libhook.base.BaseHook.setBooleanField(param.getThisObject(), "mResizable", false);
+                    BaseHook.setIntField(param.getThisObject(), "mExpandState", targetExpandState);
+                    BaseHook.setIntField(param.getThisObject(), "mInnerExpandState", targetExpandState);
+                    if (opt == 2 || opt == 3 || opt == 4) {
+                        BaseHook.setBooleanField(param.getThisObject(), "mResizable", false);
+                    }
                 }
             });
         }
 
         abvCls = findClassIfExists("miuix.appcompat.internal.app.widget.ActionBarView");
         if (abvCls != null) {
-            final Object targetExpandState = resolveActionBarState(opt == 1 || opt == 3);
             final boolean resizable = !(opt == 3 || opt == 4);
             hookAllConstructors(abvCls, new IMethodHook() {
                 @Override
                 public void after(HookParam param) {
                     try {
-                        if (targetExpandState != null) {
-                            com.sevtinge.hyperceiler.libhook.base.BaseHook.callMethod(param.getThisObject(), "setExpandState", targetExpandState);
-                        }
-                        com.sevtinge.hyperceiler.libhook.base.BaseHook.callMethod(param.getThisObject(), "setResizable", resizable);
+                        BaseHook.callMethod(param.getThisObject(), "setExpandState", targetExpandState);
+                        BaseHook.callMethod(param.getThisObject(), "setResizable", resizable);
                     } catch (Throwable ignore) {
                     }
                 }
@@ -70,13 +63,18 @@ public class CollapseMiuiTitle extends BaseHook {
         }
     }
 
-    private Object resolveActionBarState(boolean collapse) {
-        if (mActionBarCls == null) return null;
-        try {
-            return com.sevtinge.hyperceiler.libhook.base.BaseHook.getStaticObjectField(
-                mActionBarCls, collapse ? "STATE_COLLAPSE" : "STATE_EXPAND");
-        } catch (Throwable ignore) {
-            return null;
+    private int resolveActionBarState(String fieldName, int fallback) {
+        Class<?> actionBarCls = findClassIfExists("miuix.appcompat.app.ActionBar");
+        if (actionBarCls == null) {
+            actionBarCls = findClassIfExists("miui.app.ActionBar");
         }
+        if (actionBarCls != null) {
+            try {
+                Object val = BaseHook.getStaticObjectField(actionBarCls, fieldName);
+                if (val instanceof Integer i) return i;
+            } catch (Throwable ignore) {
+            }
+        }
+        return fallback;
     }
 }

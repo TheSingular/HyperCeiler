@@ -138,10 +138,15 @@ abstract class MusicBaseHook : BaseHook() {
         }
     }
 
+    private val superLyricRegistered = java.util.concurrent.atomic.AtomicBoolean(false)
     private var lyricReceiverRegistered = false
 
-    init {
-        com.sevtinge.hyperceiler.libhook.base.BaseHook.runOnApplicationAttach {
+    protected fun registerSuperLyricReceiver() {
+        if (!superLyricRegistered.compareAndSet(false, true)) return
+        BaseHook.registerHotReloadCleanup {
+            superLyricRegistered.set(false)
+        }
+        BaseHook.runOnApplicationAttach {
             registerLyricReceiver()
         }
     }
@@ -156,6 +161,7 @@ abstract class MusicBaseHook : BaseHook() {
                     SuperLyricHelper.unregisterReceiver(receiver)
                     lyricReceiverRegistered = false
                 }
+                superLyricRegistered.set(false)
             }
         }.onFailure {
             XposedLog.e(TAG, lpparam.packageName, "registerLyricListener not found: ${it.message}")

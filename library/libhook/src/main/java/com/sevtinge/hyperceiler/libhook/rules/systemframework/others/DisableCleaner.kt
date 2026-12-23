@@ -33,7 +33,7 @@ object DisableCleaner : BaseHook() {
         findClass("com.android.server.am.ActivityManagerShellCommand")
             .findAllMethods { name("runKillAll") }
             .createBeforeHooks {
-                it.result = null
+                it.result = 0
             }
 
         findClass("com.android.server.am.CameraBooster")
@@ -51,7 +51,7 @@ object DisableCleaner : BaseHook() {
         findClass("com.android.server.am.OomAdjuster")
             .findAllMethods { name("updateAndTrimProcessLSP") }
             .createBeforeHooks {
-                it.args[2] = 0
+                it.args[2] = 0L
             }
 
         findClass("com.android.server.am.PhantomProcessList")

@@ -25,7 +25,6 @@ import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.Activity;
 import android.content.ComponentName;
 import android.content.ContentResolver;
-import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
@@ -134,7 +133,10 @@ public class QuickManagerAccessibilityPermission extends BaseHook {
                         String summary = null;
 
                         PackageManager packageManager = activity.getPackageManager();
-                        AccessibilityManager accessibilityManager = (AccessibilityManager) callStaticMethod(AccessibilityManager.class, "getInstance", new Class[]{Context.class}, activity);
+                        AccessibilityManager accessibilityManager = activity.getSystemService(AccessibilityManager.class);
+                        if (accessibilityManager == null) {
+                            return;
+                        }
                         // 遍历无障碍服务列表，直到与之相同的包名
                         List<AccessibilityServiceInfo> installedAccessibilityServiceList = accessibilityManager.getInstalledAccessibilityServiceList();
                         for (AccessibilityServiceInfo accessibilityServiceInfo : installedAccessibilityServiceList) {

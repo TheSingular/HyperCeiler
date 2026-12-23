@@ -79,12 +79,19 @@ public class DialogCustom extends BaseHook {
             });
         }
 
-        boolean oldMethodFound = false;
+        boolean hasSetupDialogPanel = false;
+        boolean hasUpdateDialogPanel = false;
+        boolean hasUpdateDialogPanelByWindowInsets = false;
+        boolean hasUpdateDialogPanelLayoutParams = false;
+        boolean hasUpdateParentPanelMarginByWindowInsets = false;
+
         for (Method method : alertControllerCls.getDeclaredMethods()) {
-            if ("setupDialogPanel".equals(method.getName())) {
-                oldMethodFound = true;
-                XposedLog.i(TAG, getPackageName(), method.getName());
-                break;
+            switch (method.getName()) {
+                case "setupDialogPanel" -> hasSetupDialogPanel = true;
+                case "updateDialogPanel" -> hasUpdateDialogPanel = true;
+                case "updateDialogPanelByWindowInsets" -> hasUpdateDialogPanelByWindowInsets = true;
+                case "updateDialogPanelLayoutParams" -> hasUpdateDialogPanelLayoutParams = true;
+                case "updateParentPanelMarginByWindowInsets" -> hasUpdateParentPanelMarginByWindowInsets = true;
             }
         }
 
@@ -102,25 +109,23 @@ public class DialogCustom extends BaseHook {
             }
         };
 
-        if (oldMethodFound) {
-            XposedLog.i(TAG, getPackageName(), "oldMethod found.");
+        if (hasSetupDialogPanel) {
             findAndHookMethod(alertControllerCls, "setupDialogPanel", Configuration.class, panelHook);
-        } else {
-            XposedLog.i(TAG, getPackageName(), "oldMethod not found.");
+        } else if (hasUpdateDialogPanel) {
             hookAllMethods(alertControllerCls, "updateDialogPanel", panelHook);
         }
-
-        try {
-            hookAllMethods(alertControllerCls, "updateParentPanelMarginByWindowInsets", new IMethodHook() {
-                @Override
-                public void after(HookParam param) {
-                    View parentPanel = getParentPanel(param.getThisObject());
-                    if (parentPanel == null) return;
-                    applyPanelLayout(parentPanel);
-                }
-            });
-        } catch (Exception e) {
-            XposedLog.e(TAG, getPackageName(), e);
+        if (hasUpdateDialogPanelByWindowInsets) {
+            hookAllMethods(alertControllerCls, "updateDialogPanelByWindowInsets", panelHook);
+        }
+        if (hasUpdateDialogPanelLayoutParams) {
+            hookAllMethods(alertControllerCls, "updateDialogPanelLayoutParams", panelHook);
+        }
+        if (hasUpdateParentPanelMarginByWindowInsets) {
+            try {
+                hookAllMethods(alertControllerCls, "updateParentPanelMarginByWindowInsets", panelHook);
+            } catch (Exception e) {
+                XposedLog.e(TAG, getPackageName(), e);
+            }
         }
     }
 

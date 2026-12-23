@@ -34,6 +34,7 @@ object MusicHooks : MusicBaseHook() {
     private var notificationJob: Job? = null
 
     override fun init() {
+        registerSuperLyricReceiver()
         registerHotReloadCleanup(notificationScope::cancel)
         /*if (lpparam.packageName == "com.salt.music") {
             val clazz = loadClassOrNull("cn.lyric.getter.api.API")

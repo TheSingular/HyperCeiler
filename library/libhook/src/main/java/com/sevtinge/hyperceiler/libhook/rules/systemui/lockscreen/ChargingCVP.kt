@@ -87,7 +87,9 @@ object ChargingCVP : BaseHook() {
 
 
         // 修改底部文本信息
-        findClassIfExists("com.miui.charge.ChargeUtils")?: findClass("com.android.keyguard.charge.ChargeUtils").findMethod { name("getChargingHintText"); paramCount(3) }
+        (findClassIfExists("com.miui.charge.ChargeUtils")
+            ?: findClass("com.android.keyguard.charge.ChargeUtils"))
+            .findMethod { name("getChargingHintText"); paramCount(3) }
             .createHook {
                 after { param ->
                     param.result = param.result?.let {
@@ -133,9 +135,10 @@ object ChargingCVP : BaseHook() {
 
                 override fun run() {
                     doUpdateForHyperOS()
+                    val spacing = PrefsBridge.getInt("system_ui_lock_screen_show_spacing", 6).coerceAtLeast(1)
                     handler.postDelayed(
                         this,
-                        PrefsBridge.getInt("system_ui_statusbar_lock_screen_show_spacing", 6) / 2 * 1000L
+                        spacing * 500L
                     )
                 }
 
@@ -186,16 +189,25 @@ object ChargingCVP : BaseHook() {
             }
         }
 
+        val appContext = textView.context.applicationContext ?: textView.context
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
         }
-        val context = textView.context
-        context.registerReceiver(
+        appContext.registerReceiver(
             screenOnOffReceiver, filter, Context.RECEIVER_EXPORTED
         )
-        BaseHook.registerReceiverHotReloadCleanup(context, screenOnOffReceiver)
+        val detachListener = object : android.view.View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: android.view.View) {}
+            override fun onViewDetachedFromWindow(v: android.view.View) {
+                v.removeOnAttachStateChangeListener(this)
+                runCatching { appContext.unregisterReceiver(screenOnOffReceiver) }
+            }
+        }
+        textView.addOnAttachStateChangeListener(detachListener)
+        BaseHook.registerReceiverHotReloadCleanup(appContext, screenOnOffReceiver)
         BaseHook.registerHotReloadCleanup {
+            textView.removeOnAttachStateChangeListener(detachListener)
             screenOnOffReceiver.handler.removeCallbacks(screenOnOffReceiver.runnable)
         }
         BaseHook.putHotReloadRuntimeState(STATE_TEXT_VIEW, textView)

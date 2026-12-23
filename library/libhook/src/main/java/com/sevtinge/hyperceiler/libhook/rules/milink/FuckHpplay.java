@@ -37,16 +37,19 @@ public class FuckHpplay extends BaseHook {
     public void init() {
         if (!TARGET_PACKAGE.equals(getPackageName())) return;
         XposedLog.d(TAG, getPackageName(), "Target path = " + TARGET_PATH);
-        findAndHookMethod("com.hpplay.common.utils.ContextPath", "makeDir", String[].class, String.class, new IMethodHook() {
-            @Override
-            public void before(HookParam param) {
-                final boolean isExternalStorage = ((String) param.getArgs()[1]).startsWith(TARGET_PATH);
-                if (isExternalStorage) {
-                    XposedLog.d(TAG, getPackageName(), "blocked");
-                    param.setThrowable(new FileNotFoundException("blocked"));
+        Class<?> contextPathCls = findClassIfExists("com.hpplay.common.utils.ContextPath");
+        if (contextPathCls != null) {
+            findAndHookMethod(contextPathCls, "makeDir", String[].class, String.class, new IMethodHook() {
+                @Override
+                public void before(HookParam param) {
+                    final boolean isExternalStorage = ((String) param.getArgs()[1]).startsWith(TARGET_PATH);
+                    if (isExternalStorage) {
+                        XposedLog.d(TAG, getPackageName(), "blocked");
+                        param.setThrowable(new FileNotFoundException("blocked"));
+                    }
                 }
-            }
-        });
+            });
+        }
 
         findAndHookMethod("com.xiaomi.aivsbluetoothsdk.utils.FileUtil", "splicingFilePath",
             String.class, String.class, String.class, String.class,

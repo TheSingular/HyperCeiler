@@ -43,7 +43,7 @@ public class UnPrivacyWatermark extends BaseHook {
             findAndHookMethod("com.miui.gallery.editor.photo.app.PrivacyWatermarkActivity", "setWordMaxLength", int.class, new IMethodHook() {
                 @Override
                 public void before(HookParam param) {
-                    param.setResult(num);
+                    param.getArgs()[0] = num;
                 }
             });
             findAndHookMethod("com.miui.gallery.editor.photo.app.PrivacyWatermarkActivity", "drawWatermark", Canvas.class, String.class, int.class, int.class, int.class, new IMethodHook() {
@@ -57,7 +57,7 @@ public class UnPrivacyWatermark extends BaseHook {
             findAndHookMethod("com.miui.gallery.privacywatermark.PrivacyWatermarkActivity", "setWordMaxLength", int.class, new IMethodHook() {
                 @Override
                 public void before(HookParam param) {
-                    param.setResult(num);
+                    param.getArgs()[0] = num;
                 }
             });
 
@@ -100,7 +100,7 @@ public class UnPrivacyWatermark extends BaseHook {
         int height = (int) ((rect.height() + width) * Math.tan(abs));
         float height2 = (float) (rect.height() * Math.sin(abs));
         float height3 = (float) ((rect.height() * Math.cos(abs)) + (rect.width() * Math.sin(abs)));
-        float max = (float) ((Math.max(i6 / mHeight, mHeight / i6) * Math.sin(abs)) + 1.0d);
+        float max = (float) ((Math.max((double) i6 / mHeight, (double) mHeight / i6) * Math.sin(abs)) + 1.0d);
         if (angle != 90) {
             if (angle == 180) {
                 i4 = (int) (max * (float) mHeight);

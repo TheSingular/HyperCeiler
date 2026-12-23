@@ -60,7 +60,7 @@ public class CleanOpenMenu extends BaseHook {
                     @Override
                     public void onChange(PrefType type, Uri uri, String name, Object def) {
                         try {
-                            if (!name.contains("pref_key_system_framework_clean_open_apps")) return;
+                            if (!name.contains("prefs_key_system_framework_clean_open_apps")) return;
 
                             PrefsBridge.removeHookCache(name);
                             switch (type) {

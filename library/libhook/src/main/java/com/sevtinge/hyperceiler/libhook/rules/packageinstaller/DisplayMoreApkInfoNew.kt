@@ -167,7 +167,7 @@ object DisplayMoreApkInfoNew : BaseHook() {
         // if we have a specific view method, ensure entry calls it
         reallyViewMethod?.let { method ->
             entryMethod?.createBeforeHook {
-                callMethod(method.name)
+                it.thisObject.callMethod(method.name)
             }
         }
 
@@ -297,15 +297,15 @@ object DisplayMoreApkInfoNew : BaseHook() {
             mAppSizeView.gravity = Gravity.START
 
             val mPackageName: String? = mPkgInfo.applicationInfo?.packageName
-            val mNewAppSize = format((apkInfo.callMethod("getFileSize") as Long).toFloat().roundToInt() / 1000000f)
+            val mNewAppSize = format((apkInfo.callMethod("getFileSize") as Long) / 1_048_576.0)
 
             val (mAppVersionName, mAppVersionCode, mAppSdk, mOldAppSize) = if (mAppInfo != null) {
                 val name = (apkInfo.callMethod("getInstalledVersionName") as String) + " ➟ " + mPkgInfo.versionName
                 val code = apkInfo.callMethod("getInstalledVersionCode").toString() + " ➟ " + mPkgInfo.longVersionCode
                 val sdk = mAppInfo.minSdkVersion.toString() + "-" + mAppInfo.targetSdkVersion + " ➟ " +
                     (mPkgInfo.applicationInfo?.minSdkVersion ?: "") + "-" + (mPkgInfo.applicationInfo?.targetSdkVersion ?: "")
-                val oldSizeFileSize = File(mAppInfo.sourceDir).length().toInt()
-                val oldSize = format(oldSizeFileSize.toFloat().roundToInt() / 1000000f) + " ➟ "
+                val oldSizeFileSize = File(mAppInfo.sourceDir).length()
+                val oldSize = format(oldSizeFileSize / 1_048_576.0) + " ➟ "
                 Quad(name, code, sdk, oldSize)
             } else {
                 val name = mPkgInfo.versionName.toString()
@@ -350,14 +350,14 @@ private fun setTextAppearance(textView: TextView, textView2: TextView) {
     textView.setHorizontallyScrolling(true)
 }
 
-private fun format(appSize: Float): String {
+private fun format(appSizeMb: Double): String {
     val decimalFormat = DecimalFormat("0.00")
-    return if (appSize >= 1024f) {
-        decimalFormat.format(appSize / 1024f) + "GB"
-    } else if (appSize >= 1.024f) {
-        decimalFormat.format(appSize) + "MB"
+    return if (appSizeMb >= 1024.0) {
+        decimalFormat.format(appSizeMb / 1024.0) + "GB"
+    } else if (appSizeMb >= 1.0) {
+        decimalFormat.format(appSizeMb) + "MB"
     } else {
-        decimalFormat.format(appSize * 1024f) + "KB"
+        decimalFormat.format(appSizeMb * 1024.0) + "KB"
     }
 }
 
