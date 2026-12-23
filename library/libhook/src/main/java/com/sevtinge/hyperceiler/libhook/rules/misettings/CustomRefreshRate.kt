@@ -35,6 +35,9 @@ object CustomRefreshRate : BaseHook() {
             it.findMethod {
                 matcher {
                     addEqString("btn_preferce_category")
+                    paramCount = 1
+                    paramTypes("boolean")
+                    returnType = "void"
                 }
             }.single()
         }

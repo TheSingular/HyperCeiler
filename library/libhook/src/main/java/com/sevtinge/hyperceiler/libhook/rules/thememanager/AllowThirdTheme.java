@@ -20,6 +20,7 @@ package com.sevtinge.hyperceiler.libhook.rules.thememanager;
 
 import com.sevtinge.hyperceiler.common.log.XposedLog;
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
+import com.sevtinge.hyperceiler.libhook.utils.api.ContextUtils;
 
 import org.luckypray.dexkit.query.FindMethod;
 import org.luckypray.dexkit.query.matchers.MethodMatcher;
@@ -59,11 +60,18 @@ public class AllowThirdTheme extends BaseHook {
 
     @Override
     public void init() {
+        runOnApplicationAttach(RearScreenFlowGuard::ensureActivityTrackerRegistered);
+
         boolean hooked = false;
         if (mCheckRightsIsLegalMethod != null) {
             hookMethod(mCheckRightsIsLegalMethod, new IMethodHook() {
                 @Override
                 public void before(HookParam param) {
+                    if (RearScreenFlowGuard.isRearScreenActivityActive(
+                        ContextUtils.getContextNoError(ContextUtils.FLAG_CURRENT_APP)
+                    )) {
+                        return;
+                    }
                     param.setResult(DrmManager.DrmResult.DRM_SUCCESS);
                 }
             });
@@ -74,7 +82,17 @@ public class AllowThirdTheme extends BaseHook {
         try {
             for (Method method : DrmManager.class.getDeclaredMethods()) {
                 if ("isLegal".equals(method.getName()) && method.getReturnType() == DrmManager.DrmResult.class) {
-                    hookMethod(method, returnConstant(DrmManager.DrmResult.DRM_SUCCESS));
+                    hookMethod(method, new IMethodHook() {
+                        @Override
+                        public void before(HookParam param) {
+                            if (RearScreenFlowGuard.isRearScreenActivityActive(
+                                ContextUtils.getContextNoError(ContextUtils.FLAG_CURRENT_APP)
+                            )) {
+                                return;
+                            }
+                            param.setResult(DrmManager.DrmResult.DRM_SUCCESS);
+                        }
+                    });
                     hooked = true;
                 }
             }

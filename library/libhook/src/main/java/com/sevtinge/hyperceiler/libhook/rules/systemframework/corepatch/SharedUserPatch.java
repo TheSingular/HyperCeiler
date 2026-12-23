@@ -1,14 +1,21 @@
 package com.sevtinge.hyperceiler.libhook.rules.systemframework.corepatch;
 
-import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreAndroidVersion;
 import static com.sevtinge.hyperceiler.libhook.base.BaseHook.deoptimizeMethods;
 import static com.sevtinge.hyperceiler.libhook.base.BaseHook.findClassIfExists;
+import static com.sevtinge.hyperceiler.libhook.base.BaseHook.findField;
+import static com.sevtinge.hyperceiler.libhook.base.BaseHook.getIntField;
+import static com.sevtinge.hyperceiler.libhook.base.BaseHook.setIntField;
+import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreAndroidVersion;
 
 import android.content.pm.ApplicationInfo;
+import android.os.Build;
+import android.util.Log;
 
 import com.sevtinge.hyperceiler.common.log.XposedLog;
 import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.Arrays;
 
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
@@ -28,7 +35,19 @@ public class SharedUserPatch extends CorePatchHelper {
 
             // https://cs.android.com/android/platform/superproject/+/android-14.0.0_r60:frameworks/base/services/core/java/com/android/server/pm/ReconcilePackageUtils.java;l=61;bpv=1;bpt=0
             if (CorePatchHelper.isSharedUserEnabled()) {
-                setStaticBooleanField(utilClass, "ALLOW_NON_PRELOADS_SYSTEM_SHAREDUIDS", true);
+                try {
+                    var field = findField(utilClass, "ALLOW_NON_PRELOADS_SYSTEM_SHAREDUIDS");
+                    int accessFlags = (int) getIntField(field, "accessFlags");
+
+                    setIntField(field, "accessFlags", accessFlags & ~Modifier.FINAL);
+                    field.set(null, true);
+                } catch (Throwable e) {
+                    String message = "ALLOW_NON_PRELOADS_SYSTEM_SHAREDUIDS write failed";
+                    if (e instanceof IllegalAccessException && Build.VERSION.SDK_INT >= 37) {
+                        message += ": Android 17 / targetSdk 37 ART restriction; sharedUser bypass is inactive";
+                    }
+                    XposedLog.w(TAG, "system", message + Log.getStackTraceString(e));
+                }
             }
         } catch (Throwable t) {
             XposedLog.e(TAG, "system", "Android 14+ hook failed, crash: " + t);
@@ -54,6 +73,7 @@ public class SharedUserPatch extends CorePatchHelper {
             var utilClass = findClass("com.android.server.pm.PackageManagerServiceUtils", lpparam.getClassLoader());
             if (utilClass != null) {
                 deoptimizeMethods(utilClass, "verifySignatures");
+                hookVerifySignatures(utilClass);
             }
 
             // choose a signature after all old signed packages are removed
@@ -185,5 +205,21 @@ public class SharedUserPatch extends CorePatchHelper {
             return com.sevtinge.hyperceiler.libhook.base.BaseHook.callMethod(self, "mergeLineageWith", other, 2 /*MERGE_RESTRICTED_CAPABILITY*/);
         }
         return com.sevtinge.hyperceiler.libhook.base.BaseHook.callMethod(self, "mergeLineageWith", other);
+    }
+
+    private void hookVerifySignatures(Class<?> utilClass) {
+        for (Method method : utilClass.getDeclaredMethods()) {
+            if (!"verifySignatures".equals(method.getName()) || method.getReturnType() != Boolean.TYPE) {
+                continue;
+            }
+            com.sevtinge.hyperceiler.libhook.base.BaseHook.hookMethod(method, new IMethodHook() {
+                @Override
+                public void before(HookParam param) {
+                    if (CorePatchHelper.isFeatureEnabled(CorePatchHelper.PREF_AUTH_CREAK, false)) {
+                        param.setResult(false);
+                    }
+                }
+            });
+        }
     }
 }

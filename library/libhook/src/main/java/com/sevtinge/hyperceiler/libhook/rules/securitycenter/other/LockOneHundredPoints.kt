@@ -30,7 +30,7 @@ object LockOneHundredPoints : BaseHook() {
     override fun useDexKit() = true
 
     private var scoreOld: Method? = null
-    private var score: Method? = null
+    private var score: List<Method> = emptyList()
     private var score3: Method? = null
     private var addRiskApp: Method? = null
 
@@ -48,7 +48,7 @@ object LockOneHundredPoints : BaseHook() {
             }.singleOrNull()
         }
 
-        score = optionalMember("LockOneHundredPoints2") {
+        score = optionalMemberList<Method>("LockOneHundredPoints2Legacy") {
             it.findClass {
                 matcher {
                     className = "com.miui.securityscan.scanner.ScoreManager"
@@ -58,7 +58,21 @@ object LockOneHundredPoints : BaseHook() {
                     usingNumbers(41, 100, 0)
                     returnType = "int"
                 }
-            }.singleOrNull()
+            }
+        }.ifEmpty {
+            optionalMemberList<Method>("LockOneHundredPoints2") {
+                it.findClass {
+                    matcher {
+                        className = "com.miui.securityscan.scanner.ScoreManager"
+                    }
+                }.findMethod {
+                    matcher {
+                        usingNumbers(100)
+                        returnType = "int"
+                        paramCount = 0
+                    }
+                }
+            }
         }
 
         score3 = optionalMember("LockOneHundredPointsField") {
@@ -89,6 +103,7 @@ object LockOneHundredPoints : BaseHook() {
             }.findMethod {
                 matcher {
                     addInvoke("Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z")
+                    addInvoke("Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;")
                     paramCount = 1
                     returnType = "void"
                 }
@@ -118,7 +133,7 @@ object LockOneHundredPoints : BaseHook() {
                 XposedLog.e(TAG, lpparam.packageName, "LockOneHundredPoints scoreOld hook Failed: $it")
             }
         }
-        score?.let { method ->
+        score.forEach { method ->
             runCatching {
                 method.createHook {
                     returnConstant(100)

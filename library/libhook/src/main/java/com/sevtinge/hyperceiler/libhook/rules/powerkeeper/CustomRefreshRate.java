@@ -42,18 +42,34 @@ public class CustomRefreshRate extends BaseHook {
 
     @Override
     protected boolean initDexKit() {
-        mFucSwitchMethod = requiredMember("FucSwitch", new IDexKit() {
+        mFucSwitchMethod = optionalMember("FucSwitchByName", new IDexKit() {
             @Override
             public BaseData dexkit(DexKitBridge bridge) throws ReflectiveOperationException {
                 MethodData methodData = bridge.findMethod(FindMethod.create()
                         .matcher(MethodMatcher.create()
-                                .usingStrings("custom_mode_switch", "fucSwitch")
-                                .returnType(boolean.class)
+                                .declaredClass("com.miui.powerkeeper.statemachine.DisplayFrameSetting")
+                                .name("parseCustomModeSwitchFromDb")
+                                .paramTypes("java.lang.String")
+                                .returnType(void.class)
                         )).singleOrNull();
                 return methodData;
             }
         });
-        return true;
+        if (mFucSwitchMethod == null) {
+            mFucSwitchMethod = optionalMember("FucSwitchByString", new IDexKit() {
+                @Override
+                public BaseData dexkit(DexKitBridge bridge) throws ReflectiveOperationException {
+                    MethodData methodData = bridge.findMethod(FindMethod.create()
+                            .matcher(MethodMatcher.create()
+                                    .usingStrings("custom_mode_switch")
+                                    .paramTypes("java.lang.String")
+                                    .returnType(void.class)
+                            )).singleOrNull();
+                    return methodData;
+                }
+            });
+        }
+        return mFucSwitchMethod != null;
     }
 
     @Override

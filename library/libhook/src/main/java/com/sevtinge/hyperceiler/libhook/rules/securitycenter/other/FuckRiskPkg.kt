@@ -18,6 +18,7 @@
 */
 package com.sevtinge.hyperceiler.libhook.rules.securitycenter.other
 
+import com.sevtinge.hyperceiler.common.log.XposedLog
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createHooks
 import java.lang.reflect.Method
@@ -32,7 +33,7 @@ object FuckRiskPkg : BaseHook() {
     }
 
     private val pkg by lazy<List<Method>> {
-        requiredMemberList("FuckRiskPkg") {
+        optionalMemberList("FuckRiskPkg") {
             it.findMethod {
                 matcher {
                     usingEqStrings(
@@ -44,6 +45,14 @@ object FuckRiskPkg : BaseHook() {
     }
 
     override fun init() {
+        if (pkg.isEmpty()) {
+            XposedLog.w(
+                TAG,
+                lpparam.packageName,
+                "FuckRiskPkg: riskPkgList/key_virus_pkg_list/show_virus_notification are absent in this ROM; skip"
+            )
+            return
+        }
         pkg.createHooks {
             returnConstant(null)
         }

@@ -20,6 +20,8 @@ package com.sevtinge.hyperceiler.libhook.rules.systemframework.display
 
 import com.sevtinge.hyperceiler.common.log.XposedLog
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
+import com.sevtinge.hyperceiler.libhook.rules.thememanager.RearScreenFlowGuard
+import com.sevtinge.hyperceiler.libhook.utils.api.ContextUtils
 import io.github.libxposed.api.XposedInterface
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.interceptHookMethod
 import miui.drm.DrmManager
@@ -42,6 +44,10 @@ class ThemeProvider : BaseHook() {
             )
 
             ThemeReceiver::class.java.interceptHookMethod("validateTheme") { chain ->
+                val systemContext = ContextUtils.getContextNoError(ContextUtils.FlAG_ONLY_ANDROID)
+                if (RearScreenFlowGuard.isRearScreenActivityActive(systemContext)) {
+                    return@interceptHookMethod chain.proceed()
+                }
                 sBypassDrmCheck.set(true)
                 try {
                     chain.proceed()

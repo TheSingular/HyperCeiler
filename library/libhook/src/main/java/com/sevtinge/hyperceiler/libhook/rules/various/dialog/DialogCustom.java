@@ -32,47 +32,50 @@ import com.sevtinge.hyperceiler.libhook.base.BaseHook;
 import com.sevtinge.hyperceiler.libhook.utils.api.DisplayUtils;
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.blur.BlurUtils;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.util.LinkedList;
-import java.util.List;
 
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
 import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
 public class DialogCustom extends BaseHook {
 
-    Context mContext;
-    View mParentPanel = null;
-
-    Class<?> mAlertControllerCls;
-    Class<?> mDialogParentPanelCls;
-
-    int mDialogGravity;
-    int mDialogHorizontalMargin;
-    int mDialogBottomMargin;
+    private int mDialogGravity;
+    private int mDialogHorizontalMargin;
+    private int mDialogBottomMargin;
+    private Field mWindowField;
+    private Field mParentPanelField;
 
     @Override
     public void init() {
-
-        if (getPackageName().equals("com.miui.home")) {
-            mAlertControllerCls = findClassIfExists("miui.home.lib.dialog.AlertController");
+        Class<?> alertControllerCls;
+        if ("com.miui.home".equals(getPackageName())) {
+            alertControllerCls = findClassIfExists("miui.home.lib.dialog.AlertController");
+            if (alertControllerCls == null) {
+                alertControllerCls = findClassIfExists("miuix.appcompat.app.AlertController");
+            }
         } else {
-            mAlertControllerCls = findClassIfExists("miuix.appcompat.app.AlertController");
+            alertControllerCls = findClassIfExists("miuix.appcompat.app.AlertController");
         }
-        mDialogParentPanelCls = findClassIfExists("miuix.internal.widget.DialogParentPanel");
+        if (alertControllerCls == null) {
+            return;
+        }
 
-        List<Method> mAllMethodList = new LinkedList<>();
-
-        if (mAlertControllerCls == null) return;
+        mWindowField = findFieldIfExists(alertControllerCls, "mWindow");
+        if (mWindowField != null) mWindowField.setAccessible(true);
+        mParentPanelField = findFieldIfExists(alertControllerCls, "mParentPanel");
+        if (mParentPanelField != null) mParentPanelField.setAccessible(true);
 
         if (PrefsBridge.getBoolean("various_dialog_window_blur")) {
-            hookAllConstructors(mAlertControllerCls, new IMethodHook() {
+            final int blurRadius = PrefsBridge.getInt("various_dialog_window_blur_radius", 60);
+            hookAllConstructors(alertControllerCls, new IMethodHook() {
                 @Override
                 public void after(HookParam param) {
-                    Window mWindow = (Window) getObjectField(param.getThisObject(), "mWindow");
-                    if (mWindow == null) return;
-                    mWindow.getAttributes().setBlurBehindRadius(PrefsBridge.getInt("various_dialog_window_blur_radius", 60)); // android.R.styleable.Window_windowBlurBehindRadius
-                    mWindow.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
+                    Window window = getWindow(param.getThisObject());
+                    if (window != null) {
+                        window.getAttributes().setBlurBehindRadius(blurRadius);
+                        window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
+                    }
                 }
             });
         }
@@ -83,7 +86,7 @@ public class DialogCustom extends BaseHook {
         boolean hasUpdateDialogPanelLayoutParams = false;
         boolean hasUpdateParentPanelMarginByWindowInsets = false;
 
-        for (Method method : mAlertControllerCls.getDeclaredMethods()) {
+        for (Method method : alertControllerCls.getDeclaredMethods()) {
             switch (method.getName()) {
                 case "setupDialogPanel" -> hasSetupDialogPanel = true;
                 case "updateDialogPanel" -> hasUpdateDialogPanel = true;
@@ -91,7 +94,6 @@ public class DialogCustom extends BaseHook {
                 case "updateDialogPanelLayoutParams" -> hasUpdateDialogPanelLayoutParams = true;
                 case "updateParentPanelMarginByWindowInsets" -> hasUpdateParentPanelMarginByWindowInsets = true;
             }
-            mAllMethodList.add(method);
         }
 
         mDialogGravity = PrefsBridge.getStringAsInt("various_dialog_gravity", 0);
@@ -101,42 +103,71 @@ public class DialogCustom extends BaseHook {
         IMethodHook panelHook = new IMethodHook() {
             @Override
             public void after(HookParam param) {
-                View parentPanel = (View) getObjectField(param.getThisObject(), "mParentPanel");
+                View parentPanel = getParentPanel(param.getThisObject());
                 if (parentPanel == null) return;
-                mParentPanel = parentPanel;
-                mContext = parentPanel.getContext();
-                if (parentPanel.getLayoutParams() instanceof FrameLayout.LayoutParams layoutParams) {
-                    if (mDialogGravity != 0) {
-                        layoutParams.width = FrameLayout.LayoutParams.MATCH_PARENT;
-                        layoutParams.gravity = mDialogGravity == 1 ? Gravity.CENTER : Gravity.BOTTOM | Gravity.CENTER;
-                        layoutParams.setMarginStart(mDialogHorizontalMargin == 0 ? 0 : DisplayUtils.dp2px(mDialogHorizontalMargin));
-                        layoutParams.setMarginEnd(mDialogHorizontalMargin == 0 ? 0 : DisplayUtils.dp2px(mDialogHorizontalMargin));
-                        layoutParams.bottomMargin = mDialogGravity == 1 ? 0 : DisplayUtils.dp2px(mDialogBottomMargin);
-                    }
-                    parentPanel.setLayoutParams(layoutParams);
-                }
+                applyPanelLayout(parentPanel);
                 new BlurUtils(parentPanel, "various_dialog_bg_blur");
             }
         };
 
         if (hasSetupDialogPanel) {
-            findAndHookMethod(mAlertControllerCls, "setupDialogPanel", Configuration.class, panelHook);
+            findAndHookMethod(alertControllerCls, "setupDialogPanel", Configuration.class, panelHook);
         } else if (hasUpdateDialogPanel) {
-            hookAllMethods(mAlertControllerCls, "updateDialogPanel", panelHook);
+            hookAllMethods(alertControllerCls, "updateDialogPanel", panelHook);
         }
         if (hasUpdateDialogPanelByWindowInsets) {
-            hookAllMethods(mAlertControllerCls, "updateDialogPanelByWindowInsets", panelHook);
+            hookAllMethods(alertControllerCls, "updateDialogPanelByWindowInsets", panelHook);
         }
         if (hasUpdateDialogPanelLayoutParams) {
-            hookAllMethods(mAlertControllerCls, "updateDialogPanelLayoutParams", panelHook);
+            hookAllMethods(alertControllerCls, "updateDialogPanelLayoutParams", panelHook);
         }
         if (hasUpdateParentPanelMarginByWindowInsets) {
             try {
-                hookAllMethods(mAlertControllerCls, "updateParentPanelMarginByWindowInsets", panelHook);
+                hookAllMethods(alertControllerCls, "updateParentPanelMarginByWindowInsets", new IMethodHook() {
+                    @Override
+                    public void after(HookParam param) {
+                        View parentPanel = getParentPanel(param.getThisObject());
+                        if (parentPanel == null) return;
+                        applyPanelLayout(parentPanel);
+                    }
+                });
             } catch (Exception e) {
                 XposedLog.e(TAG, getPackageName(), e);
             }
         }
     }
 
+    private Window getWindow(Object controller) {
+        if (mWindowField != null) {
+            try {
+                return (Window) mWindowField.get(controller);
+            } catch (IllegalAccessException ignored) {
+            }
+        }
+        return (Window) getObjectField(controller, "mWindow");
+    }
+
+    private View getParentPanel(Object controller) {
+        if (mParentPanelField != null) {
+            try {
+                return (View) mParentPanelField.get(controller);
+            } catch (IllegalAccessException ignored) {
+            }
+        }
+        return (View) getObjectField(controller, "mParentPanel");
+    }
+
+    private void applyPanelLayout(View parentPanel) {
+        if (!(parentPanel.getLayoutParams() instanceof FrameLayout.LayoutParams layoutParams)) {
+            return;
+        }
+        if (mDialogGravity != 0) {
+            layoutParams.width = FrameLayout.LayoutParams.MATCH_PARENT;
+            layoutParams.gravity = mDialogGravity == 1 ? Gravity.CENTER : Gravity.BOTTOM | Gravity.CENTER;
+            layoutParams.setMarginStart(mDialogHorizontalMargin == 0 ? 0 : DisplayUtils.dp2px(mDialogHorizontalMargin));
+            layoutParams.setMarginEnd(mDialogHorizontalMargin == 0 ? 0 : DisplayUtils.dp2px(mDialogHorizontalMargin));
+            layoutParams.bottomMargin = mDialogGravity == 1 ? 0 : DisplayUtils.dp2px(mDialogBottomMargin);
+        }
+        parentPanel.setLayoutParams(layoutParams);
+    }
 }
