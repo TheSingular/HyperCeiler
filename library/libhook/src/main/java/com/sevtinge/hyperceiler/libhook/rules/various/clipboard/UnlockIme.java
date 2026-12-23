@@ -21,16 +21,24 @@ package com.sevtinge.hyperceiler.libhook.rules.various.clipboard;
 import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreAndroidVersion;
 import static com.sevtinge.hyperceiler.libhook.utils.api.PropUtils.getProp;
 
+import android.os.Build;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.widget.ListView;
+
 import com.sevtinge.hyperceiler.common.log.XposedLog;
 import com.sevtinge.hyperceiler.libhook.appbase.input.InputMethodBottomManagerHelper;
 import com.sevtinge.hyperceiler.libhook.appbase.input.InputMethodConfig;
+import com.sevtinge.hyperceiler.libhook.appbase.input.MiuiImeInsets;
+import com.sevtinge.hyperceiler.libhook.appbase.input.MiuiImeSupport;
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
-import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
 import java.util.List;
 
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
-import io.github.libxposed.api.XposedModuleInterface;
+import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
+import io.github.lingqiqi5211.ezhooktool.xposed.java.IReplaceHook;
 
 /**
  * Source:
@@ -51,15 +59,15 @@ public class UnlockIme extends BaseHook {
     public void init() {
         // 检查是否支持全面屏优化
         if (isMiuiImeBottomSupported()) {
-            startHook(getLpparam());
+            startHook();
         }
     }
 
-    private void startHook(XposedModuleInterface.PackageReadyParam param) {
+    private void startHook() {
         boolean showAllImeList = InputMethodConfig.shouldShowAllImeList();
 
         // 检查是否为小米定制输入法
-        boolean isNonCustomize = isNonCustomizeIme(param.getPackageName());
+        boolean isNonCustomize = isNonCustomizeIme(getPackageName());
         if (isNonCustomize) {
             Class<?> sInputMethodServiceInjector = findClassIfExists("android.inputmethodservice.InputMethodServiceInjector");
             if (sInputMethodServiceInjector == null)
@@ -75,33 +83,77 @@ public class UnlockIme extends BaseHook {
 
         if (showAllImeList) {
             hookDeleteNotSupportIme("android.inputmethodservice.InputMethodServiceInjector$MiuiSwitchInputMethodListener",
-                param.getClassLoader());
+                getClassLoader());
         }
     }
 
-    public void initLoader(ClassLoader classLoader) {
+    public boolean initLoader(ClassLoader classLoader) {
         if (!isMiuiImeBottomSupported()) {
-            return;
-        }
-
-        boolean showAllImeList = InputMethodConfig.shouldShowAllImeList();
-        if (showAllImeList) {
-            // 针对 A11 的修复切换输入法列表
-            getSupportIme(classLoader);
-            hookDeleteNotSupportIme("com.miui.inputmethod.InputMethodBottomManager$MiuiSwitchInputMethodListener", classLoader);
-        }
-
-        if (!isNonCustomizeIme(getPackageName())) {
-            return;
+            return true;
         }
 
         Class<?> inputMethodBottomManager =
             InputMethodBottomManagerHelper.findBottomManagerClass(classLoader);
-        if (inputMethodBottomManager != null) {
-            hookSIsImeSupport(inputMethodBottomManager);
-            hookIsXiaoAiEnable(inputMethodBottomManager);
-        } else {
-            XposedLog.e(TAG, "Class not found: com.miui.inputmethod.InputMethodBottomManager");
+        if (inputMethodBottomManager == null) {
+            return false;
+        }
+
+        boolean showAllImeList = InputMethodConfig.shouldShowAllImeList();
+        if (showAllImeList) {
+            // 阻止获取输入法列表时进行过滤。同时也 hook 了系统框架，否则 getEnabledInputMethodList() 获取到的输入法可能仍然不全
+            hookGetSupportIme(classLoader);
+
+            // 针对 A11 的修复切换输入法列表
+            hookDeleteNotSupportIme("com.miui.inputmethod.InputMethodBottomManager$MiuiSwitchInputMethodListener", classLoader);
+        }
+
+        boolean unlockImeListUiCount = InputMethodConfig.shouldUnlockImeListUiCount();
+        if (unlockImeListUiCount) {
+            hookUnlockImeListUiCount(classLoader);
+        }
+
+        if (!isNonCustomizeIme(getPackageName())) {
+            return true;
+        }
+
+        hookSIsImeSupport(inputMethodBottomManager);
+        hookIsXiaoAiEnable(inputMethodBottomManager);
+        hookInputViewInsets(inputMethodBottomManager);
+        return true;
+    }
+
+    private void hookInputViewInsets(Class<?> manager) {
+        if (Build.VERSION.SDK_INT < 35) return;
+        MiuiImeInsets insets = new MiuiImeInsets();
+        try {
+            hookAllMethods(manager, "addMiuiBottomView", new IMethodHook() {
+                @Override
+                public void after(HookParam param) {
+                    Object[] args = param.getArgs();
+                    if (args.length > 5 && args[3] instanceof ViewGroup frame
+                        && args[5] instanceof ViewGroup area) {
+                        insets.bind(frame, area);
+                    }
+                }
+            });
+            // The initial bind can precede input-view attachment/bottom-area
+            // visibility. Retry once the plugin has actually shown the keyboard.
+            hookAllMethods(manager, "onWindowShown", new IMethodHook() {
+                @Override public void after(HookParam param) { insets.requestApplyInsets(); }
+            });
+            IMethodHook filter = new IMethodHook() {
+                @Override
+                public void before(HookParam param) {
+                    param.getArgs()[0] = insets.forInputView((View) param.getThisObject(),
+                        (WindowInsets) param.getArgs()[0]);
+                }
+            };
+            findAndHookMethod(View.class, "dispatchApplyWindowInsets", WindowInsets.class, filter);
+            // Also intercept group roots when the runtime inlines View's base
+            // implementation into ViewGroup's override.
+            findAndHookMethod(ViewGroup.class, "dispatchApplyWindowInsets", WindowInsets.class, filter);
+        } catch (Throwable failure) {
+            XposedLog.w("HyperCeiler.ImeBottom", getPackageName(), "Keyboard navigation inset hook unavailable", failure);
         }
     }
 
@@ -111,11 +163,7 @@ public class UnlockIme extends BaseHook {
      * @param clazz 声明或继承字段的类
      */
     private void hookSIsImeSupport(Class<?> clazz) {
-        try {
-            setStaticObjectField(clazz, "sIsImeSupport", 1);
-        } catch (Throwable throwable) {
-            XposedLog.e(TAG, "Hook field sIsImeSupport: " + throwable);
-        }
+        MiuiImeSupport.install(clazz);
     }
 
     /**
@@ -205,7 +253,7 @@ public class UnlockIme extends BaseHook {
      *
      * @param classLoader
      */
-    private void getSupportIme(ClassLoader classLoader) {
+    private void hookGetSupportIme(ClassLoader classLoader) {
         try {
             findAndHookMethod("com.miui.inputmethod.InputMethodBottomManager",
                 classLoader, "getSupportIme",
@@ -222,6 +270,66 @@ public class UnlockIme extends BaseHook {
             );
         } catch (Throwable e) {
             XposedLog.e(TAG, "Hook method getSupportIme: " + e);
+        }
+    }
+
+    /**
+     * 解除切换输入法列表最多只显示四个的问题 (虽然本来可以滚动就是了)
+     *
+     * @author LuoYunXi0407
+     * @param classLoader
+     */
+    private void hookUnlockImeListUiCount(ClassLoader classLoader) {
+        try {
+            findAndHookMethodReplace("com.miui.inputmethod.InputMethodSwitchPopupView",
+                classLoader, "setListViewHeight",
+                new IReplaceHook() {
+                    @Override
+                    public Object replace(HookParam param) {
+
+                        Object thiz = param.getThisObject();
+
+                        Object adapter = getObjectField(thiz, "mInputMethodSwitchAdapter");
+                        ListView listView = (ListView) getObjectField(thiz, "mListView");
+
+                        if (adapter == null) return null;
+
+                        int count = (int) callMethod(adapter, "getCount");
+
+                        int MAX = 10;  // 不会吧不会吧，不会有人输入法超过 10 个吧
+
+                        if (count > MAX) {
+                            count = MAX;
+                        }
+
+                        int measuredHeight = 0;
+
+                        for (int i = 0; i < count; i++) {
+                            View view = (View) callMethod(
+                                adapter,
+                                "getView",
+                                i,
+                                null,
+                                listView
+                            );
+
+                            view.measure(0, 0);
+                            measuredHeight += view.getMeasuredHeight();
+                        }
+
+                        int dividerHeight = listView.getDividerHeight();
+                        measuredHeight += dividerHeight * (count - 1);
+
+                        ViewGroup.LayoutParams lp = listView.getLayoutParams();
+                        lp.height = measuredHeight;
+                        listView.setLayoutParams(lp);
+
+                        return null;
+                    }
+                }
+            );
+        } catch (Throwable e) {
+            XposedLog.e(TAG, "Hook method setListViewHeight: " + e);
         }
     }
 

@@ -18,8 +18,14 @@
 */
 package com.sevtinge.hyperceiler.libhook.rules.systemui.statusbar.clock
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Typeface
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
 import android.util.TypedValue
 import android.view.Choreographer
 import android.view.View
@@ -51,7 +57,7 @@ object StatusBarClockNew : BaseHook() {
 
     private val ssRegex by lazy { Regex("(ss|s)") }
 
-    private val secondsFrameCallback = SecondsFrameCallback().initial()
+    private val secondsFrameCallback = SecondsFrameCallback()
 
     private val updateTimeMethodCache = ConcurrentHashMap<Class<*>, Method>()
 
@@ -469,53 +475,118 @@ object StatusBarClockNew : BaseHook() {
     }
 
     private class SecondsFrameCallback : Choreographer.FrameCallback {
-        private val choreographer = Choreographer.getInstance()!!
-        private val clockMap = HashMap<TextView, Method>()
+        private val mainHandler = Handler(Looper.getMainLooper())
+        @Volatile
+        private var choreographer: Choreographer? = null
+        private val clockMap = ConcurrentHashMap<TextView, Method>()
+        @Volatile
+        private var scheduled = false
+        @Volatile
+        private var active = false
+        @Volatile
+        private var appContext: Context? = null
+        @Volatile
+        private var screenReceiver: BroadcastReceiver? = null
 
-        fun initial(): SecondsFrameCallback {
-            choreographer.postFrameCallback(this)
-            return this
+        private fun runOnMainThread(block: () -> Unit) {
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                block()
+            } else {
+                mainHandler.post(block)
+            }
+        }
+
+        private fun start() {
+            runOnMainThread {
+                if (clockMap.isEmpty()) return@runOnMainThread
+                val target = Choreographer.getInstance()
+                choreographer = target
+                active = true
+                if (!scheduled && isInteractive()) {
+                    scheduled = true
+                    target.postFrameCallback(this)
+                }
+            }
+        }
+
+        private fun pause() {
+            runOnMainThread {
+                scheduled = false
+                choreographer?.removeFrameCallback(this)
+            }
         }
 
         override fun doFrame(frameTimeNanos: Long) {
-            if (clockMap.isEmpty()) {
-                choreographer.postFrameCallbackDelayed(
-                    this,
-                    1000 - (System.currentTimeMillis() % 1000)
-                )
-                return
-            }
+            val target = choreographer ?: return
+            scheduled = false
+            if (!active || clockMap.isEmpty() || !isInteractive()) return
 
             for (entry in clockMap) {
                 val view = entry.key
                 val method = entry.value
-                if (!view.isAttachedToWindow)
-                    continue
+                if (!view.isAttachedToWindow) continue
 
                 runCatching {
                     method.invoke(view)
                 }
             }
 
-            choreographer.postFrameCallbackDelayed(
+            scheduleNext(target)
+        }
+
+        private fun scheduleNext(target: Choreographer) {
+            if (!active || scheduled || clockMap.isEmpty() || !isInteractive()) return
+            scheduled = true
+            target.postFrameCallbackDelayed(
                 this,
                 1000 - (System.currentTimeMillis() % 1000)
             )
         }
 
-        fun registerClock(textView: TextView, updateTimeMethod: Method) {
-            if (!clockMap.contains(textView)) {
-                updateTimeMethod.isAccessible = true
-                clockMap[textView] = updateTimeMethod
-                textView.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-                    override fun onViewAttachedToWindow(v: View) {}
+        private fun isInteractive(): Boolean {
+            val pm = appContext?.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            return pm?.isInteractive ?: true
+        }
 
-                    override fun onViewDetachedFromWindow(v: View) {
-                        clockMap.remove(v)
-                        v.removeOnAttachStateChangeListener(this)
-                    }
-                })
+        @Synchronized
+        private fun ensureScreenTracking(context: Context) {
+            val appCtx = context.applicationContext ?: context
+            if (appContext == null) {
+                appContext = appCtx
             }
+            if (screenReceiver != null) return
+
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    when (intent?.action) {
+                        Intent.ACTION_SCREEN_ON -> start()
+                        Intent.ACTION_SCREEN_OFF -> pause()
+                    }
+                }
+            }
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_SCREEN_OFF)
+            }
+            runCatching {
+                appCtx.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                screenReceiver = receiver
+            }
+        }
+
+        fun registerClock(textView: TextView, updateTimeMethod: Method) {
+            updateTimeMethod.isAccessible = true
+            if (clockMap.putIfAbsent(textView, updateTimeMethod) != null) return
+            ensureScreenTracking(textView.context)
+            start()
+            textView.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {}
+
+                override fun onViewDetachedFromWindow(v: View) {
+                    clockMap.remove(v)
+                    v.removeOnAttachStateChangeListener(this)
+                }
+            })
         }
     }
 }

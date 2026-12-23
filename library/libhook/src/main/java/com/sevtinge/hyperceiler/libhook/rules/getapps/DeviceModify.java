@@ -20,31 +20,90 @@ package com.sevtinge.hyperceiler.libhook.rules.getapps;
 
 import android.os.Build;
 
+import com.sevtinge.hyperceiler.common.utils.GetAppsDeviceConfig;
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge;
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.util.Objects;
 
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
 import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
-
+/** Process-start Build identity. Existing consumer caches require an app restart. */
 public class DeviceModify extends BaseHook {
+    private final GetAppsDeviceConfig config;
 
-    String mDevice;
-    String mModel;
-    String mManufacturer;
+    public DeviceModify() {
+        this(GetAppsDeviceConfig.from(PrefsBridge.getSharedPreferences().getAll()));
+    }
+
+    public DeviceModify(GetAppsDeviceConfig config) {
+        this.config = config;
+    }
 
     @Override
     public void init() {
-        mDevice = PrefsBridge.getString("market_device_modify_device", "");
-        mModel = PrefsBridge.getString("market_device_modify_model", "");
-        mManufacturer = PrefsBridge.getString("market_device_modify_manufacturer", "");
-        findAndHookConstructor("com.xiaomi.market.MarketApp", new IMethodHook() {
+        if (!config.enabled || !config.hasOverrides()) return;
+        Class<?> app = findClassIfExists("com.xiaomi.market.MarketApp");
+        if (app == null) throw new IllegalStateException("GetApps MarketApp is unavailable");
+        String[] names = {"DEVICE", "MODEL", "MANUFACTURER"};
+        String[] values = {config.device, config.model, config.manufacturer};
+        for (String name : names) {
+            Field field;
+            try {
+                field = Build.class.getDeclaredField(name);
+            } catch (NoSuchFieldException error) {
+                throw new IllegalStateException("Missing Build identity field: " + name, error);
+            }
+            if (field.getType() != String.class || !Modifier.isStatic(field.getModifiers())) {
+                throw new IllegalStateException("Unexpected Build identity field: " + name);
+            }
+        }
+        if (findAndHookConstructor(app, new IMethodHook() {
             @Override
             public void before(HookParam param) {
-                setStaticObjectField(Build.class, "DEVICE", mDevice);
-                setStaticObjectField(Build.class, "MODEL", mModel);
-                setStaticObjectField(Build.class, "MANUFACTURER", mManufacturer);
+                if (param.isSkipped()) return;
+                // MarketApp.<clinit> does not capture this identity. Its constructor
+                // starts delegates/async resource work, so write before that body.
+                applyIdentity(names, values);
             }
-        });
+        }) == null) throw new IllegalStateException("GetApps constructor hook was not installed");
+    }
+
+    private void applyIdentity(String[] names, String[] values) {
+        String[] original = new String[names.length];
+        int attempted = -1;
+        try {
+            for (int i = 0; i < names.length; i++) {
+                original[i] = (String) getStaticObjectField(Build.class, names[i]);
+            }
+            for (int i = 0; i < names.length; i++) {
+                if (values[i] == null || Objects.equals(values[i], original[i])) continue;
+                attempted = i;
+                setStaticObjectField(Build.class, names[i], values[i]);
+                if (!Objects.equals(getStaticObjectField(Build.class, names[i]), values[i])) {
+                    throw new IllegalStateException("Build identity write did not persist: " + names[i]);
+                }
+            }
+        } catch (Throwable error) {
+            // Include the attempted field: a backend can write and then throw.
+            for (int i = attempted; i >= 0; i--) {
+                if (values[i] == null || Objects.equals(values[i], original[i])) continue;
+                try {
+                    // Never overwrite a value that a different writer has replaced.
+                    if (Objects.equals(getStaticObjectField(Build.class, names[i]), values[i])) {
+                        setStaticObjectField(Build.class, names[i], original[i]);
+                        if (!Objects.equals(getStaticObjectField(Build.class, names[i]), original[i])) {
+                            throw new IllegalStateException("Build identity rollback did not persist");
+                        }
+                    }
+                } catch (Throwable rollbackError) {
+                    error.addSuppressed(rollbackError);
+                }
+            }
+            debugCallbackError("GetApps Build identity", error);
+        }
     }
 }

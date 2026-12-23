@@ -56,8 +56,8 @@ public class MiAospIme extends BaseHook {
         hookDeadZone();
     }
 
-    public void initLoader(ClassLoader classLoader) {
-        hookInputMethodBottomManager(classLoader);
+    public boolean initLoader(ClassLoader classLoader) {
+        return hookInputMethodBottomManager(classLoader);
     }
 
     private void hookInputMethodService() {
@@ -241,11 +241,11 @@ public class MiAospIme extends BaseHook {
         }
     }
 
-    private void hookInputMethodBottomManager(ClassLoader classLoader) {
+    private boolean hookInputMethodBottomManager(ClassLoader classLoader) {
         try {
             Class<?> getImeClass = InputMethodBottomManagerHelper.findBottomManagerClass(classLoader);
             if (getImeClass == null) {
-                throw new ClassNotFoundException("com.miui.inputmethod.InputMethodBottomManager");
+                return false;
             }
             findAndChainMethod(
                 getImeClass,
@@ -266,8 +266,10 @@ public class MiAospIme extends BaseHook {
                     }
                 }
             );
+            return true;
         } catch (Throwable t) {
             XposedLog.e(TAG, "Prepare InputMethodBottomManager hook failed: " + t);
+            return false;
         }
     }
 
@@ -281,12 +283,6 @@ public class MiAospIme extends BaseHook {
             }
         }
         return null;
-    }
-
-    private void installRoundedCornerInsetsListener(View view) {
-        int shadow = dpToPx(4, view.getResources());
-        view.setOnApplyWindowInsetsListener((target, insets) ->
-            applyRoundedCornerPadding(target, insets, shadow));
     }
 
     private WindowInsets applyRoundedCornerPadding(View view, WindowInsets insets, int shadow) {
@@ -315,6 +311,12 @@ public class MiAospIme extends BaseHook {
             basePadding[3]
         );
         return insets;
+    }
+
+    private void installRoundedCornerInsetsListener(View view) {
+        int shadow = dpToPx(4, view.getResources());
+        view.setOnApplyWindowInsetsListener((target, insets) ->
+            applyRoundedCornerPadding(target, insets, shadow));
     }
 
     private int dpToPx(int data, Resources resources) {
