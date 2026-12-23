@@ -41,6 +41,7 @@ import org.luckypray.dexkit.result.base.BaseData;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
 import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
@@ -53,6 +54,7 @@ public class BlackLeica extends BaseHook {
     private Method mTextColorMakerMethod;
     private Field mDescStringColorField;
     private Field mLeicaPendantColorField;
+    private final AtomicBoolean mLeicaWatermarkActive = new AtomicBoolean(false);
 
     @Override
     protected boolean useDexKit() {
@@ -180,21 +182,26 @@ public class BlackLeica extends BaseHook {
     public void init() {
         com.sevtinge.hyperceiler.libhook.base.BaseHook.setStaticIntField(mDescStringColorField.getDeclaringClass(), mDescStringColorField.getName(), Color.parseColor("#8CFFFFFF"));
         com.sevtinge.hyperceiler.libhook.base.BaseHook.setStaticIntField(mLeicaPendantColorField.getDeclaringClass(), mLeicaPendantColorField.getName(), Color.parseColor("#33FFFFFF"));
+        hookMethod(mTextPainterMethod, new IMethodHook() {
+            @Override
+            public void before(HookParam param) {
+                if (mLeicaWatermarkActive.get() && (int) param.getArgs()[2] == -16777216) {
+                    param.getArgs()[2] = -1;
+                }
+            }
+        });
+        hookMethod(mTextColorMakerMethod, new IMethodHook() {
+            @Override
+            public void before(HookParam param) {
+                if (mLeicaWatermarkActive.get()) {
+                    param.getArgs()[0] = 1048576;
+                }
+            }
+        });
         hookMethod(mWaterMakerLeicaMethod, new IMethodHook() {
             @Override
             public void before(HookParam param) {
-                hookMethod(mTextPainterMethod, new IMethodHook() {
-                    @Override
-                    public void before(HookParam param) {
-                        if ((int) param.getArgs()[2] == -16777216) param.getArgs()[2] = -1;
-                    }
-                });
-                hookMethod(mTextColorMakerMethod, new IMethodHook() {
-                    @Override
-                    public void before(HookParam param) {
-                        param.getArgs()[0] = 1048576;
-                    }
-                });
+                mLeicaWatermarkActive.set(true);
             }
         });
     }
