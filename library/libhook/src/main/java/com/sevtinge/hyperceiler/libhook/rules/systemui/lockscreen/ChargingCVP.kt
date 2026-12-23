@@ -106,6 +106,8 @@ object ChargingCVP : BaseHook() {
         textView: TextView
     ) {
         val screenOnOffReceiver = object : BroadcastReceiver() {
+            @Volatile
+            var detached = false
             val keyguardIndicationController = runCatching {
                 clazzDependency.callStaticMethod("get", clazzKeyguardIndicationController)!!
             }.getOrElse {
@@ -134,7 +136,9 @@ object ChargingCVP : BaseHook() {
                         .callMethod("get")!!
 
                 override fun run() {
+                    if (detached) return
                     doUpdateForHyperOS()
+                    if (detached) return
                     val spacing = PrefsBridge.getInt("system_ui_lock_screen_show_spacing", 6).coerceAtLeast(1)
                     handler.postDelayed(
                         this,
@@ -177,8 +181,10 @@ object ChargingCVP : BaseHook() {
             }
 
             override fun onReceive(context: Context, intent: Intent) {
+                if (detached) return
                 when (intent.action) {
                     Intent.ACTION_SCREEN_ON -> {
+                        handler.removeCallbacks(runnable)
                         handler.post(runnable)
                     }
 
@@ -201,6 +207,8 @@ object ChargingCVP : BaseHook() {
             override fun onViewAttachedToWindow(v: android.view.View) {}
             override fun onViewDetachedFromWindow(v: android.view.View) {
                 v.removeOnAttachStateChangeListener(this)
+                screenOnOffReceiver.detached = true
+                screenOnOffReceiver.handler.removeCallbacks(screenOnOffReceiver.runnable)
                 runCatching { appContext.unregisterReceiver(screenOnOffReceiver) }
             }
         }
@@ -208,6 +216,7 @@ object ChargingCVP : BaseHook() {
         BaseHook.registerReceiverHotReloadCleanup(appContext, screenOnOffReceiver)
         BaseHook.registerHotReloadCleanup {
             textView.removeOnAttachStateChangeListener(detachListener)
+            screenOnOffReceiver.detached = true
             screenOnOffReceiver.handler.removeCallbacks(screenOnOffReceiver.runnable)
         }
         BaseHook.putHotReloadRuntimeState(STATE_TEXT_VIEW, textView)
