@@ -22,20 +22,13 @@ package com.sevtinge.hyperceiler.libhook.rules.home.title;
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge;
 import com.sevtinge.hyperceiler.libhook.appbase.mihome.HomeBaseHookNew;
 import com.sevtinge.hyperceiler.libhook.appbase.mihome.Version;
-import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
-
-import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
 
 public class IconSize extends HomeBaseHookNew {
 
     @Version(isPad = false, min = 600000000)
     private void initOS3Hook() {
-        findAndHookMethod("com.miui.home.common.gridconfig.GridConfig$IconConfig", "getIconSize", new IMethodHook() {
-                @Override
-                public void before(HookParam param) {
-                param.setResult(PrefsBridge.getInt("home_title_icon_size", 182));
-            }
-        });
+        int iconSize = PrefsBridge.getInt("home_title_icon_size", 182);
+        findAndHookMethod("com.miui.home.common.gridconfig.GridConfig$IconConfig", "getIconSize", returnConstant(iconSize));
     }
 
     @Override
@@ -52,12 +45,8 @@ public class IconSize extends HomeBaseHookNew {
                 param.setResult(1.9f);
             }
         });*/
-        findAndHookMethod("com.miui.home.launcher.GridConfig$IconConfig", "getIconSize", new IMethodHook() {
-                @Override
-                public void before(HookParam param) {
-                param.setResult(PrefsBridge.getInt("home_title_icon_size", 182));
-            }
-        });
+        int iconSize = PrefsBridge.getInt("home_title_icon_size", 182);
+        findAndHookMethod("com.miui.home.launcher.GridConfig$IconConfig", "getIconSize", returnConstant(iconSize));
         /*setStaticIntField(findClassIfExists("com.miui.home.launcher.GridConfig"), "sCellCountYDef", 8);
         findAndHookMethod("com.miui.home.launcher.compat.GridSizeCalRules", "getCellCountY", new IMethodHook() {
                 @Override

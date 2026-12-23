@@ -20,17 +20,35 @@
 package com.sevtinge.hyperceiler.libhook.rules.home;
 
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
-import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
+import java.lang.reflect.Field;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
 
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
+import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
 public class DisablePrestart extends BaseHook {
     @Override
     public void init() {
+        // OS2: com.miui.home.launcher.util.PreLaunchAppUtil; OS3: com.miui.home.isolate.Utils.PreLaunchAppUtil
+        Class<?> preLaunchAppUtil = findClassIfExists("com.miui.home.launcher.util.PreLaunchAppUtil");
+        if (preLaunchAppUtil == null) {
+            preLaunchAppUtil = findClassIfExists("com.miui.home.isolate.Utils.PreLaunchAppUtil");
+        }
+        if (preLaunchAppUtil != null) {
+            hookAllMethods(preLaunchAppUtil, "preLaunchProcess", returnConstant(false));
+            try {
+                Field enableField = preLaunchAppUtil.getDeclaredField("isEnableTouchDown");
+                enableField.setAccessible(true);
+                if (enableField.getBoolean(null)) {
+                    enableField.setBoolean(null, false);
+                }
+            } catch (Throwable ignored) {
+            }
+            return;
+        }
 
         findAndHookMethod("com.miui.launcher.utils.SystemProperties", "getBoolean", String.class, boolean.class, new IMethodHook() {
             private final Set<String> prop = new HashSet<>(Arrays.asList(
