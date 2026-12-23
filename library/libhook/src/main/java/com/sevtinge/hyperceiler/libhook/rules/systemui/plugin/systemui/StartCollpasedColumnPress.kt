@@ -21,7 +21,11 @@ package com.sevtinge.hyperceiler.libhook.rules.systemui.plugin.systemui
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import com.sevtinge.hyperceiler.common.log.XposedLog
+import com.sevtinge.hyperceiler.libhook.base.BaseHook
 import io.github.lingqiqi5211.ezhooktool.core.callMethod
+import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam
+import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getBooleanField
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getFloatField
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getObjectField
@@ -40,6 +44,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 object StartCollpasedColumnPress {
+    private const val TAG = "StartCollpasedColumnPress"
+    private const val EXPAND_TOUCH_LAMBDA_PREFIX = "lambda\$processExpandTouch\$"
     private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     fun initLoaderHook(classLoader: ClassLoader) {
@@ -91,9 +97,7 @@ object StartCollpasedColumnPress {
                     }
                 }
 
-        miuiVolumeDialogMotion.findMethod { name($$"lambda$processExpandTouch$1") }.createBeforeHook {
-                    it.thisObject.setObjectField("mIsExpandButton",true)
-                }
+        hookProcessExpandTouchLambda(miuiVolumeDialogMotion)
         miuiVolumeSeekBar.findMethod { name("onTouchEvent"); parameterTypes(MotionEvent::class.java) }.createAfterHook {
                 val mSeekBarOnclickListener = it.thisObject.getObjectField("mSeekBarOnclickListener")
                 val mSeekBarAnimListener = it.thisObject.getObjectField("mSeekBarAnimListener")!!
@@ -137,5 +141,29 @@ object StartCollpasedColumnPress {
                 }
             }
 
+    }
+
+    private fun hookProcessExpandTouchLambda(hostClass: Class<*>?) {
+        if (hostClass == null) {
+            return
+        }
+        var hooked = 0
+        for (method in hostClass.declaredMethods) {
+            if (method.name.startsWith(EXPAND_TOUCH_LAMBDA_PREFIX)
+                && method.parameterTypes.isEmpty()
+                && method.returnType == Void.TYPE
+            ) {
+                BaseHook.hookMethod(method, object : IMethodHook {
+                    override fun before(param: HookParam) {
+                        val owner = param.thisObject ?: return
+                        BaseHook.setBooleanField(owner, "mIsExpandButton", true)
+                    }
+                })
+                hooked++
+            }
+        }
+        if (hooked == 0) {
+            XposedLog.d(TAG, "can't find processExpandTouch lambda in " + hostClass.name)
+        }
     }
 }

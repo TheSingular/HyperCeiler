@@ -48,7 +48,7 @@ object WifiStandard : BaseHook() {
     }
 
     private val makeWifiStandardZero by lazy {
-        requiredMember("makeWifiStandardZero") { bridge ->
+        optionalMember("makeWifiStandardZero") { bridge ->
             bridge.findMethod {
                 matcher {
                     declaredClass {
@@ -62,22 +62,43 @@ object WifiStandard : BaseHook() {
     }
 
     override fun init() {
-        Constructors.find(loadClass("com.android.systemui.statusbar.pipeline.wifi.ui.viewmodel.WifiViewModel"))
-            .first()
-            .createAfterHook {
-                if (showWifi == 1) {
-                    if (isDebug()) {
-                        val wifiStandard = it.thisObject.getObjectFieldAs<Any>("wifiStandard")
-                        MiuiStub.javaAdapter.alwaysCollectFlow<Int>(wifiStandard) { i ->
-                            XposedLog.d(TAG, lpparam.packageName, "wifiStandard $i")
+        try {
+            Constructors.find(loadClass("com.android.systemui.statusbar.pipeline.wifi.ui.viewmodel.WifiViewModel"))
+                .first()
+                .createAfterHook {
+                    if (showWifi == 1) {
+                        if (isDebug()) {
+                            try {
+                                val wifiStandard =
+                                    it.thisObject.getObjectFieldAs<Any>("wifiStandard")
+                                MiuiStub.javaAdapter.alwaysCollectFlow<Int>(wifiStandard) { i ->
+                                    XposedLog.d(TAG, lpparam.packageName, "wifiStandard $i")
+                                }
+                            } catch (e: Throwable) {
+                                XposedLog.e(
+                                    TAG,
+                                    lpparam.packageName,
+                                    "Failed to hook wifiStandard field",
+                                    e
+                                )
+                            }
                         }
-
-                        // it.thisObject.setObjectField("inoutLeft", newReadonlyStateFlow(true))
+                    } else if (showWifi == 2) {
+                        try {
+                            it.thisObject.setObjectField("wifiStandard", newReadonlyStateFlow(0))
+                        } catch (e: Throwable) {
+                            XposedLog.e(
+                                TAG,
+                                lpparam.packageName,
+                                "Failed to set wifiStandard field",
+                                e
+                            )
+                        }
                     }
-                } else if (showWifi == 2) {
-                    it.thisObject.setObjectField("wifiStandard", newReadonlyStateFlow(0))
                 }
-            }
+        } catch (e: Throwable) {
+            XposedLog.e(TAG, lpparam.packageName, "Failed to hook WifiViewModel constructor", e)
+        }
 
 
         if (showWifi == 1) {

@@ -40,11 +40,16 @@ import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createBeforeHook
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createHook
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 // author git@wuyou-123
 // co-author git@lingqiqi5211
 object FocusNotifLyric : MusicBaseHook() {
+    private val notificationScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private val notificationJobLock = Any()
+    private var notificationJob: Job? = null
     private var speed = -0.1f
     private var lastLyric: String? = ""
     private val runnablePool = mutableMapOf<Int, Runnable>()
@@ -133,6 +138,7 @@ object FocusNotifLyric : MusicBaseHook() {
     }
 
     override fun onSuperLyric(packageName: String?, data: SuperLyricData) {
+        if (!PrefsBridge.getBoolean("system_ui_statusbar_music_switch")) return
         val lyric = data.lyric
         focusTextViewList.forEach { textView ->
             textView.post {
@@ -161,8 +167,11 @@ object FocusNotifLyric : MusicBaseHook() {
         }
 
         if (!isShowApp && data.lyric!!.text.isNotEmpty()) {
-            CoroutineScope(Dispatchers.Main).launch {
-                sendNotification(data.lyric!!.text, data)
+            synchronized(notificationJobLock) {
+                notificationJob?.cancel()
+                notificationJob = notificationScope.launch {
+                    sendNotification(data.lyric!!.text, data)
+                }
             }
         }
     }

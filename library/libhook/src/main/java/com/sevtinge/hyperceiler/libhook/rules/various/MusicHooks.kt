@@ -19,13 +19,18 @@
 package com.sevtinge.hyperceiler.libhook.rules.various
 
 import com.hchen.superlyricapi.SuperLyricData
+import com.sevtinge.hyperceiler.common.utils.PrefsBridge
 import com.sevtinge.hyperceiler.libhook.appbase.systemui.MusicBaseHook
-import io.github.lingqiqi5211.ezhooktool.core.findMethod
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 object MusicHooks : MusicBaseHook() {
+    private val notificationScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private val notificationJobLock = Any()
+    private var notificationJob: Job? = null
 
     override fun init() {
         registerSuperLyricReceiver()
@@ -51,17 +56,22 @@ object MusicHooks : MusicBaseHook() {
     }
 
     override fun onSuperLyric(packageName: String?, data: SuperLyricData) {
-        if (packageName == context.packageName) {
+        if (packageName == context.packageName && PrefsBridge.getBoolean("system_ui_statusbar_music_show_app")) {
             if (data.lyric!!.text.isNotEmpty()) {
-                CoroutineScope(Dispatchers.Main).launch {
-                    sendNotification(data.lyric!!.text, data)
+                synchronized(notificationJobLock) {
+                    notificationJob?.cancel()
+                    notificationJob = notificationScope.launch {
+                        sendNotification(data.lyric!!.text, data)
+                    }
                 }
             }
         }
     }
 
     override fun onStop() {
-        cancelNotification()
+        if (packageName == context.packageName && PrefsBridge.getBoolean("system_ui_statusbar_music_show_app")) {
+            cancelNotification()
+        }
     }
 
 }

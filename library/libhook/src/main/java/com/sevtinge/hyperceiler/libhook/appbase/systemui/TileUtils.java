@@ -41,6 +41,9 @@ import com.sevtinge.hyperceiler.libhook.utils.hookapi.tool.AppsTool;
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
 import io.github.libxposed.api.XposedInterface;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+
 /**
  * 磁贴工具基类
  * <p>
@@ -98,6 +101,10 @@ public abstract class TileUtils extends BaseHook {
     private TileConfig mConfig;
     private Class<?> mResourceIconClass;
     private Class<?> mExpandableClass;
+    @Nullable
+    private Field mTileSpecField;
+    @Nullable
+    private Method mGetTileSpecMethod;
     private volatile boolean mIsRegistered = false;
 
     // ==================== 抽象方法 ====================
@@ -222,9 +229,17 @@ public abstract class TileUtils extends BaseHook {
             return;
         }
 
-        // 缓存常用 Class
+        // 缓存常用 Class 与 tileSpec 访问入口
         mResourceIconClass = findClassIfExists(CLASS_RESOURCE_ICON);
         mExpandableClass = findClassIfExists(CLASS_EXPANDABLE);
+        mTileSpecField = findFieldInHierarchy(mConfig.getTileClass(), "mTileSpec");
+        if (mTileSpecField != null) {
+            mTileSpecField.setAccessible(true);
+        }
+        mGetTileSpecMethod = findMethodInHierarchy(mConfig.getTileClass(), "getTileSpec");
+        if (mGetTileSpecMethod != null) {
+            mGetTileSpecMethod.setAccessible(true);
+        }
 
         if (mResourceIconClass == null) {
             XposedLog.e(TAG, "ResourceIcon class not found, tile hooks may not work");return;
@@ -351,12 +366,12 @@ public abstract class TileUtils extends BaseHook {
      * 初始化磁贴
      */
     private void initializeTile(Object tile) {
+        com.sevtinge.hyperceiler.libhook.base.BaseHook.callMethod(tile, "setTileSpec", mConfig.getTileName());
         Object handler = com.sevtinge.hyperceiler.libhook.base.BaseHook.getObjectField(tile, "mHandler");
         if (handler != null) {
             com.sevtinge.hyperceiler.libhook.base.BaseHook.callMethod(handler, "sendEmptyMessage", 12);
             com.sevtinge.hyperceiler.libhook.base.BaseHook.callMethod(handler, "sendEmptyMessage", 11);
         }
-        com.sevtinge.hyperceiler.libhook.base.BaseHook.callMethod(tile, "setTileSpec", mConfig.getTileName());
     }
 
     //==================== Hook 磁贴方法 ====================
@@ -788,6 +803,30 @@ public abstract class TileUtils extends BaseHook {
     /**
      * 安全 Hook 方法（忽略方法不存在的情况）
      */
+    private static Field findFieldInHierarchy(@Nullable Class<?> clazz, String fieldName) {
+        Class<?> current = clazz;
+        while (current != null && current != Object.class) {
+            try {
+                return current.getDeclaredField(fieldName);
+            } catch (NoSuchFieldException ignored) {
+                current = current.getSuperclass();
+            }
+        }
+        return null;
+    }
+
+    private static Method findMethodInHierarchy(@Nullable Class<?> clazz, String methodName, Class<?>... paramTypes) {
+        Class<?> current = clazz;
+        while (current != null && current != Object.class) {
+            try {
+                return current.getDeclaredMethod(methodName, paramTypes);
+            } catch (NoSuchMethodException ignored) {
+                current = current.getSuperclass();
+            }
+        }
+        return null;
+    }
+
     private void safeHookMethod(Class<?> clazz, String methodName, Object... paramsAndCallback) {
         try {
             // 提取参数类型（排除最后一个回调）

@@ -20,12 +20,20 @@ package com.sevtinge.hyperceiler.libhook.rules.systemui.statusbar.mobile
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.content.res.Resources
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
+import android.util.SparseArray
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import androidx.core.graphics.createBitmap
+import androidx.core.util.size
 import com.sevtinge.hyperceiler.common.log.XposedLog
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge
 import com.sevtinge.hyperceiler.common.utils.api.ProjectApi
@@ -55,8 +63,12 @@ import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getIntField
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getObjectField
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getObjectFieldAs
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.setAdditionalInstanceField
+import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam
+import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook
 import org.luckypray.dexkit.query.enums.StringMatchType
+import java.lang.reflect.Field
 import java.lang.reflect.Method
+import java.util.concurrent.ConcurrentHashMap
 import java.util.function.Consumer
 
 
@@ -82,7 +94,13 @@ class DualRowSignalHookV : BaseHook() {
     }
 
     private val mobileInfo = MobileInfo
-    private val dualSignalResMap = HashMap<String, Int>()
+    private val dualSignalResMap = ConcurrentHashMap<String, Bitmap>(16)
+    @Volatile
+    private var cachedModuleRes: Resources? = null
+    @Volatile
+    private var networkControllerInstance: Any? = null
+    private val fieldCache = ConcurrentHashMap<String, Field>()
+    private val methodCache = ConcurrentHashMap<String, Method>()
 
     private val setImageResWithTintLight by lazy {
         requiredMember("SetImageResWithTintLight") { bridge ->
@@ -104,7 +122,8 @@ class DualRowSignalHookV : BaseHook() {
     }
 
     override fun init() {
-        if (!showMobileType) {
+        val mobileTypeLayoutHooked = hookMobileTypeLayoutParams()
+        if (!showMobileType && !mobileTypeLayoutHooked) {
             setDensityReplacement(
                 "com.android.systemui",
                 "dimen",
@@ -125,8 +144,6 @@ class DualRowSignalHookV : BaseHook() {
             )
         }
 
-        // 加载 drawable 资源
-        loadDualSignalRes()
         // 监听信号
         listenMobileSignal()
         // 设置图标
@@ -135,37 +152,121 @@ class DualRowSignalHookV : BaseHook() {
         setDualRowStyle()
     }
 
-    private fun loadDualSignalRes() {
-        loadClass("com.android.systemui.SystemUIApplication")
-            .findAllMethods { name("onCreate") }
-            .single()
-            .createHook {
-                var isHooked = false
-
-                after { param ->
-                    if (!isHooked) {
-                        isHooked = true
-                        val modRes = getModuleRes(
-                            param.thisObject.callMethodAs<Context>("getApplicationContext")
-                        )
-                        (1..2).forEach { slot ->
-                            (0..5).forEach { lvl ->
-                                arrayOf("", "dark", "tint").forEach { colorMode ->
-                                    val isUseTint = colorMode == "tint"
-                                    val isLight = colorMode.isNotEmpty()
-                                    val dualIconResName =
-                                        getSignalIconResName(slot, lvl, isUseTint, isLight)
-                                    dualSignalResMap[dualIconResName] = modRes.getIdentifier(
-                                        dualIconResName,
-                                        "drawable",
-                                        ProjectApi.mAppModulePkg
-                                    )
-                                }
-                            }
+    private fun hookMobileTypeLayoutParams(): Boolean {
+        val method = miuiMobileIconBinder.declaredMethods.firstOrNull {
+            it.name == "updateMobileTypeLayoutParams" && it.parameterCount == 3
+        } ?: return false
+        return runCatching {
+            findAndHookMethod(
+                miuiMobileIconBinder,
+                "updateMobileTypeLayoutParams",
+                method.parameterTypes[0],
+                method.parameterTypes[1],
+                method.parameterTypes[2],
+                object : IMethodHook {
+                    override fun after(param: HookParam) {
+                        if (getActiveMobileControllerCount() <= 1) return
+                        val drawable = param.args[0] ?: return
+                        val imageView = param.args[2] as? ImageView ?: return
+                        val lp = imageView.layoutParams as? ViewGroup.MarginLayoutParams ?: return
+                        val mHeight = getCachedIntField(drawable, "mHeight", -1)
+                        if (mHeight < 0) return
+                        val targetTopMargin = DisplayUtils.dp2px(3f) - (mHeight / 2)
+                        if (lp.topMargin != targetTopMargin) {
+                            lp.topMargin = targetTopMargin
+                            imageView.layoutParams = lp
                         }
                     }
                 }
+            ) != null
+        }.getOrDefault(false)
+    }
+
+    private fun findFieldCached(clazz: Class<*>, name: String): Field? {
+        val key = "${clazz.name}#$name"
+        fieldCache[key]?.let { return it }
+        var cur: Class<*>? = clazz
+        while (cur != null && cur != Any::class.java) {
+            try {
+                val f = cur.getDeclaredField(name).apply { isAccessible = true }
+                fieldCache.putIfAbsent(key, f)
+                return f
+            } catch (_: NoSuchFieldException) {
+                cur = cur.superclass
             }
+        }
+        return null
+    }
+
+    private fun findNoArgMethodCached(clazz: Class<*>, name: String): Method? {
+        val key = "${clazz.name}#$name()"
+        methodCache[key]?.let { return it }
+        var cur: Class<*>? = clazz
+        while (cur != null && cur != Any::class.java) {
+            try {
+                val m = cur.getDeclaredMethod(name).apply { isAccessible = true }
+                methodCache.putIfAbsent(key, m)
+                return m
+            } catch (_: NoSuchMethodException) {
+                cur = cur.superclass
+            }
+        }
+        return null
+    }
+
+    private fun getCachedObjectField(target: Any, fieldName: String): Any? {
+        val f = findFieldCached(target.javaClass, fieldName) ?: return null
+        return try { f.get(target) } catch (_: Throwable) { null }
+    }
+
+    private fun getCachedBooleanField(target: Any, fieldName: String, defaultValue: Boolean): Boolean {
+        val f = findFieldCached(target.javaClass, fieldName) ?: return defaultValue
+        return try { f.getBoolean(target) } catch (_: Throwable) { defaultValue }
+    }
+
+    private fun getCachedIntField(target: Any, fieldName: String, defaultValue: Int): Int {
+        val f = findFieldCached(target.javaClass, fieldName) ?: return defaultValue
+        return try { f.getInt(target) } catch (_: Throwable) { defaultValue }
+    }
+
+    private fun callCachedIntMethod(target: Any, methodName: String, defaultValue: Int): Int {
+        val m = findNoArgMethodCached(target.javaClass, methodName) ?: return defaultValue
+        return try { (m.invoke(target) as? Int) ?: defaultValue } catch (_: Throwable) { defaultValue }
+    }
+
+    private fun getActiveMobileControllerCount(): Int {
+        val controller = networkControllerInstance ?: return 0
+        return try {
+            (getCachedObjectField(controller, "mMobileSignalControllers") as? SparseArray<*>)?.size ?: 0
+        } catch (_: Throwable) {
+            0
+        }
+    }
+
+    private fun drawableToBitmap(drawable: Drawable): Bitmap {
+        if (drawable is BitmapDrawable && drawable.bitmap != null) {
+            return drawable.bitmap
+        }
+        val width = drawable.intrinsicWidth.takeIf { it > 0 } ?: 1
+        val height = drawable.intrinsicHeight.takeIf { it > 0 } ?: 1
+        val bitmap = createBitmap(width, height)
+        val canvas = Canvas(bitmap)
+        drawable.setBounds(0, 0, width, height)
+        drawable.draw(canvas)
+        return bitmap
+    }
+
+    private fun getOrLoadDualSignalBitmap(context: Context, resName: String): Bitmap? {
+        dualSignalResMap[resName]?.let { return it }
+        val modRes = cachedModuleRes ?: getModuleRes(context.applicationContext ?: context).also {
+            cachedModuleRes = it
+        }
+        val resId = modRes.getIdByName(resName, "drawable", ProjectApi.mAppModulePkg)
+        if (resId == 0) return null
+        val drawable = modRes.getDrawable(resId, null) ?: return null
+        val bmp = drawableToBitmap(drawable)
+        dualSignalResMap.putIfAbsent(resName, bmp)
+        return dualSignalResMap[resName] ?: bmp
     }
 
    private fun setDualRowStyle() {
@@ -239,17 +340,24 @@ class DualRowSignalHookV : BaseHook() {
             .createHook {
                 after { param ->
                     val signalController = param.thisObject
+                    if (networkControllerInstance == null) {
+                        networkControllerInstance = getCachedObjectField(signalController, "mNetworkController")
+                    }
 
-                    val currentState = signalController.getObjectFieldAs<Any>("mCurrentState")
-                    val dataSim = currentState.getBooleanField("dataSim")
-                    val signalStrength = currentState.getObjectField("signalStrength")
-                    val level = signalStrength?.callMethodAs<Int?>("getMiuiLevel")
+                    val currentState = getCachedObjectField(signalController, "mCurrentState") ?: return@after
+                    val dataSim = getCachedBooleanField(currentState, "dataSim", false)
+                    val signalStrength = getCachedObjectField(currentState, "signalStrength")
+                    val level = signalStrength?.let {
+                        val v = callCachedIntMethod(it, "getMiuiLevel", Int.MIN_VALUE)
+                        if (v != Int.MIN_VALUE) v else null
+                    }
                     var isChanged: Boolean
 
                     if (dataSim) {
-                        val subscriptionInfo =
-                            signalController.getObjectFieldAs<Any>("mSubscriptionInfo")
-                        val subscriptionId = subscriptionInfo.callMethodAs<Int>("getSubscriptionId")
+                        val subscriptionInfo = getCachedObjectField(signalController, "mSubscriptionInfo")
+                            ?: return@after
+                        val subscriptionId = callCachedIntMethod(subscriptionInfo, "getSubscriptionId", -1)
+                        if (subscriptionId == -1) return@after
 
                         val isSubIdChanged = subscriptionId != mobileInfo.subId
 
@@ -419,13 +527,13 @@ class DualRowSignalHookV : BaseHook() {
         val isLight = tintLightColor.second
         val color = tintLightColor.third
 
-        val (mobileSignalIconId, mobileSignal2IconId) = getDualSignalIconPairResId(
-            isUseTint, isLight
+        val (mobileSignalIcon, mobileSignal2Icon) = getDualSignalIconPairBitmap(
+            mobileSignal.context, isUseTint, isLight
         )
-        if (mobileSignalIconId != null && mobileSignal2IconId != null) {
+        if (mobileSignalIcon != null && mobileSignal2Icon != null) {
             mobileSignal.post {
-                mobileSignal.setImageResource(mobileSignalIconId)
-                mobileSignal2?.setImageResource(mobileSignal2IconId)
+                mobileSignal.setImageBitmap(mobileSignalIcon)
+                mobileSignal2?.setImageBitmap(mobileSignal2Icon)
                 mobileSignal2?.imageTintList = if (color != null) {
                     // 清除 tag 跳过原始图标设置
                     mobileSignal.tag = null
@@ -471,13 +579,14 @@ class DualRowSignalHookV : BaseHook() {
         return "$iconTheme${slot}_$level$colorMode$iconStyle"
     }
 
-    private fun getDualSignalIconPairResId(
+    private fun getDualSignalIconPairBitmap(
+        context: Context,
         isUseTint: Boolean,
         isLight: Boolean
-    ): Pair<Int?, Int?> {
+    ): Pair<Bitmap?, Bitmap?> {
         return Pair(
-            dualSignalResMap[getSignalIconResName(1, mobileInfo.dataSimLevel, isUseTint, isLight)],
-            dualSignalResMap[getSignalIconResName(2, mobileInfo.noDataSimLevel, isUseTint, isLight)]
+            getOrLoadDualSignalBitmap(context, getSignalIconResName(1, mobileInfo.dataSimLevel, isUseTint, isLight)),
+            getOrLoadDualSignalBitmap(context, getSignalIconResName(2, mobileInfo.noDataSimLevel, isUseTint, isLight))
         )
     }
 
