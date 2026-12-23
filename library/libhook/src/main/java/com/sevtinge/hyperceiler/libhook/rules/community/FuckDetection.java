@@ -32,6 +32,7 @@ import org.luckypray.dexkit.result.MethodData;
 import org.luckypray.dexkit.result.base.BaseData;
 
 import java.lang.reflect.Method;
+import java.util.Objects;
 
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
 
@@ -63,7 +64,9 @@ public class FuckDetection extends BaseHook {
         hookMethod(mGetPackageVersionName, new IMethodHook() {
             @Override
             public void before(HookParam param) {
-                if (param.getArgs()[0].equals(APP_MODULE_ID)) param.getArgs()[0] = null;
+                if (param.getArgs().length > 0 && Objects.equals(APP_MODULE_ID, param.getArgs()[0])) {
+                    param.getArgs()[0] = null;
+                }
             }
         });
     }

@@ -35,51 +35,26 @@ object CloudWatermark : BaseHook() {
         getPackageVersionCode(lpparam) >= 630000000
     }
 
+    private var cloudOld: Method? = null
+    private var cloudMethod: Method? = null
+    private var cloudDelete: Method? = null
+
     override fun useDexKit() = true
 
     override fun initDexKit(): Boolean {
         if (is63Camera) {
-            cloudMethod
+            cloudMethod = findCloudMethod()
+            if (cloudMethod == null) {
+                cloudOld = findCloudOld()
+            }
         } else {
-            cloudOld
+            cloudOld = findCloudOld()
+            if (cloudOld == null) {
+                cloudMethod = findCloudMethod()
+            }
         }
-        cloudDelete
-        return true
-    }
-
-    private val cloudOld by lazy {
-        // 仅支持 6.2 版本，用于强制获取云下发的新水印内容
-        requiredMember("cloud") {
-            it.findMethod {
-                searchPackages("com.xiaomi.camera")
-                matcher {
-                    addInvoke {
-                        modifiers = Modifier.FINAL
-                        paramTypes(Long::class.java)
-                        returnType = "boolean"
-                    }
-                    returnType = "boolean"
-                }
-            }.single()
-        } as Method?
-    }
-    private val cloudMethod by lazy {
-        // 仅支持 6.3 及以上版本，用于强制获取云下发的新水印内容
-        requiredMember("cloud") {
-            it.findMethod {
-                searchPackages("com.xiaomi.camera")
-                matcher {
-                    addUsingField("Landroid/os/Build;->DEVICE:Ljava/lang/String;")
-                    returnType = "boolean"
-                    modifiers = Modifier.FINAL
-                }
-            }.single()
-        } as Method?
-    }
-
-    private val cloudDelete by lazy {
         // 仅支持 6.2 及以上版本，用于阻止删除已有的水印内容
-        requiredMember("deleteCloud") {
+        cloudDelete = optionalMember("deleteCloud") {
             it.findClass {
                 matcher {
                     addUsingString("watermark_enable", StringMatchType.Equals)
@@ -90,30 +65,72 @@ object CloudWatermark : BaseHook() {
                     addInvoke("Ljava/lang/Boolean;->booleanValue()Z")
                     returnType = "void"
                 }
-            }.single()
-        } as Method?
+            }.singleOrNull()
+        }
+        return true
+    }
+
+    private fun findCloudOld(): Method? {
+        // 仅支持 6.2 版本，用于强制获取云下发的新水印内容
+        return optionalMember("cloudOld") {
+            it.findMethod {
+                searchPackages("com.xiaomi.camera")
+                matcher {
+                    addInvoke {
+                        modifiers = Modifier.FINAL
+                        paramTypes(Long::class.java)
+                        returnType = "boolean"
+                    }
+                    returnType = "boolean"
+                }
+            }.singleOrNull()
+        }
+    }
+
+    private fun findCloudMethod(): Method? {
+        // 仅支持 6.3 及以上版本，用于强制获取云下发的新水印内容
+        return optionalMember("cloudMethod") {
+            it.findMethod {
+                searchPackages("com.xiaomi.camera")
+                matcher {
+                    addUsingField("Landroid/os/Build;->DEVICE:Ljava/lang/String;")
+                    returnType = "boolean"
+                    modifiers = Modifier.FINAL
+                }
+            }.singleOrNull()
+        }
     }
 
     override fun init() {
-        runCatching {
-            cloudMethod?.createHook {
-                returnConstant(true)
+        val targetCloud = if (is63Camera) {
+            cloudMethod ?: cloudOld
+        } else {
+            cloudOld ?: cloudMethod
+        }
+        if (targetCloud != null) {
+            runCatching {
+                targetCloud.createHook {
+                    returnConstant(true)
+                }
+            }.onFailure {
+                XposedLog.d(TAG, packageName, "maybe not support this version")
             }
-        }.recoverCatching {
-            cloudOld?.createHook {
-                returnConstant(true)
-            }
-        }.onFailure {
+        } else {
             XposedLog.d(TAG, packageName, "maybe not support this version")
         }
 
-        runCatching {
-            cloudDelete?.createHook {
-                before {
-                    it.result = null
+        val targetDelete = cloudDelete
+        if (targetDelete != null) {
+            runCatching {
+                targetDelete.createHook {
+                    before {
+                        it.result = null
+                    }
                 }
+            }.onFailure {
+                XposedLog.w(TAG, packageName, "hook deleteCloud failed, maybe not support this version")
             }
-        }.onFailure {
+        } else {
             XposedLog.w(TAG, packageName, "hook deleteCloud failed, maybe not support this version")
         }
 
@@ -122,7 +139,7 @@ object CloudWatermark : BaseHook() {
         }.createHook {
             before {
                 // 忽略时间和机型限制
-                val limitation = it.args[0] as String
+                val limitation = it.args[0] as? String ?: return@before
                 if (limitation.contains("limitation")) {
                     XposedLog.d(TAG, packageName, "block limitation optJSONObject")
                     it.result = null

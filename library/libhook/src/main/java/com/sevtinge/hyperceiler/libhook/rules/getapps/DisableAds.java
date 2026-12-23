@@ -51,7 +51,6 @@ public class DisableAds extends BaseHook {
             "showRecommend",
             "showTopBanner",
             "showTopVideo",
-            "equals",
             "getShowOpenScreenAd",
             "hasGoldLabel",
             "isBottomButtonLayoutType",
@@ -72,34 +71,38 @@ public class DisableAds extends BaseHook {
             "isPassiveSplashAd"
         };
 
-        for (String method : appDetailMethodsTrue) {
-            hookAllMethods(appDetailV3Cls, method, new IMethodHook() {
-                @Override
-                public void after(HookParam param) {
-                    param.setResult(true);
-                }
-            });
+        if (appDetailV3Cls != null) {
+            for (String method : appDetailMethodsTrue) {
+                hookAllMethods(appDetailV3Cls, method, new IMethodHook() {
+                    @Override
+                    public void after(HookParam param) {
+                        param.setResult(true);
+                    }
+                });
+            }
+
+            for (String method : appDetailMethodsFalse) {
+                hookAllMethods(appDetailV3Cls, method, new IMethodHook() {
+                    @Override
+                    public void after(HookParam param) {
+                        param.setResult(false);
+                    }
+                });
+            }
         }
 
-        for (String method : appDetailMethodsFalse) {
-            hookAllMethods(appDetailV3Cls, method, new IMethodHook() {
-                @Override
-                public void after(HookParam param) {
-                    param.setResult(false);
-                }
-            });
+        if (splashManagerCls != null) {
+            for (String method : splashMethodsFalse) {
+                hookAllMethods(splashManagerCls, method, new IMethodHook() {
+                    @Override
+                    public void after(HookParam param) {
+                        param.setResult(false);
+                    }
+                });
+            }
         }
 
-        for (String method : splashMethodsFalse) {
-            hookAllMethods(splashManagerCls, method, new IMethodHook() {
-                @Override
-                public void after(HookParam param) {
-                    param.setResult(false);
-                }
-            });
-        }
-
-        if (isPad()) return;
+        if (isPad() || detailSplashAdManagerCls == null) return;
         for (String method : new String[]{
             "canRequestSplashAd",
             "isRequesting",

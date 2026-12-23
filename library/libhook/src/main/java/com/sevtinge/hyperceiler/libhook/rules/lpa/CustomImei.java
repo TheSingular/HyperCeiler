@@ -19,7 +19,6 @@
 
 package com.sevtinge.hyperceiler.libhook.rules.lpa;
 
-import com.sevtinge.hyperceiler.common.log.XposedLog;
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge;
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
 
@@ -53,20 +52,17 @@ public class CustomImei extends BaseHook {
         hookMethod(mGetImeiMethod, new IMethodHook() {
             @Override
             public void before(HookParam param) {
-                // 傻逼小米你写了个什么
                 param.setResult(processIMEI(PrefsBridge.getString("lpa_custom_imei", "")));
-            }
-            @Override
-            public void after(HookParam param) {
-                XposedLog.e(TAG, getPackageName(), "pr = " + param.getResult());
             }
         });
     }
 
     private static String processIMEI(String imei) {
+        if (imei == null) return "";
         imei = imei.replaceAll("[^0123456789F]", "");
-        // if (imei.length() % 2 != 0) return imei + "F"; else return imei;
-        // 小米的逻辑，我不李姐但大受震撼
+        // GSMA SGP.22 Section 4.2 (DeviceInfo.imei): 8-octet TBCD string with swapped nibbles,
+        // except the final octet for a 15-digit IMEI places the check digit in the high nibble
+        // and 'F' filler in the low nibble (<checkDigit>F, unswapped), matching com.miui.lpa.
         StringBuilder sb = new StringBuilder(16);
         int i = 0;
         if (imei.length() % 2 == 0) {

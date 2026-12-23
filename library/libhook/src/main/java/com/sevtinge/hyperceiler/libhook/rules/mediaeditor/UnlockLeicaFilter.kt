@@ -69,10 +69,24 @@ object UnlockLeicaFilter : BaseHook() {
                 }
             }
         } else {
-            XposedLog.d(TAG, lpparam.packageName, "New Leica name is $leicaNew") // debug 用
-            leicaNew!!.createHook {
+            val target = leicaNew ?: return
+            XposedLog.d(TAG, lpparam.packageName, "New Leica name is $target") // debug 用
+            val origDeviceStack = ThreadLocal<ArrayDeque<Any?>>()
+            target.createHook {
                 before {
+                    val stack = origDeviceStack.get() ?: ArrayDeque<Any?>().also { origDeviceStack.set(it) }
+                    stack.addLast(getStaticObjectField(AndroidBuildCls, "DEVICE"))
                     AndroidBuildCls.setStaticObjectField("DEVICE", "aurora")
+                }
+                after {
+                    val stack = origDeviceStack.get() ?: return@after
+                    val orig = if (stack.isNotEmpty()) stack.removeLast() else null
+                    if (stack.isEmpty()) {
+                        origDeviceStack.remove()
+                    }
+                    if (orig != null) {
+                        AndroidBuildCls.setStaticObjectField("DEVICE", orig)
+                    }
                 }
             }
         }

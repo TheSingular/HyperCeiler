@@ -40,6 +40,7 @@ import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
 public class PowerConsumptionRanking extends BaseHook {
     private List<Class<?>> mMatcher1ClazzList;
     private List<Method> mMiuiVersionCodeMethods;
+    private volatile boolean mActivated = false;
 
     @Override
     protected boolean useDexKit() {
@@ -94,24 +95,28 @@ public class PowerConsumptionRanking extends BaseHook {
                     .returnType(boolean.class)
                 )
         );*/
+        for (Method method : mMiuiVersionCodeMethods) {
+            XposedLog.d(TAG, getPackageName(), "Current hooking method is " + method);
+            try {
+                hookMethod(method, new IMethodHook() {
+                    @Override
+                    public void before(HookParam param) {
+                        if (mActivated) {
+                            param.setResult(false);
+                        }
+                    }
+                });
+            } catch (Exception ignore) {
+            }
+        }
+
         for (Class<?> clazz : mMatcher1ClazzList) {
             XposedLog.d(TAG, getPackageName(), "Current hooking clazz is " + clazz);
             try {
                 hookAllConstructors(clazz, new IMethodHook() {
                     @Override
                     public void before(HookParam param) {
-                        for (Method method : mMiuiVersionCodeMethods) {
-                            XposedLog.d(TAG, getPackageName(), "Current hooking method is " + method);
-                            try {
-                                hookMethod(method, new IMethodHook() {
-                                    @Override
-                                    public void before(HookParam param) {
-                                        param.setResult(false);
-                                    }
-                                });
-                            } catch (Exception ignore) {
-                            }
-                        }
+                        mActivated = true;
                     }
                 });
             } catch (Exception ignored) {

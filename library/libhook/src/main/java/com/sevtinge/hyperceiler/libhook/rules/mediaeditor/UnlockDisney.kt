@@ -30,9 +30,16 @@ object UnlockDisney : BaseHook() {
     override fun useDexKit() = true
 
     override fun initDexKit(): Boolean {
+        if (!isMickey && !isBear && !isPrincess) {
+            return false
+        }
         mickey
-        bear
-        princess
+        if (isBear) {
+            bear
+        }
+        if (isPrincess) {
+            princess
+        }
         return true
     }
     private val mickey by lazy<Method> {
@@ -90,17 +97,20 @@ object UnlockDisney : BaseHook() {
     }
 
     override fun init() {
-        isHook(mickey, isMickey)
-        isHook(bear, isBear)
-        isHook(
-            princess.type.findMethod { returnType(Object::class.java) },
-            isPrincess
-        )
-    }
-
-    private fun isHook(method: Method, bool: Boolean) {
-        method.createHook {
-            returnConstant(bool)
+        if (isMickey) {
+            mickey.createHook {
+                returnConstant(true)
+            }
+        }
+        if (isBear) {
+            bear.createHook {
+                returnConstant(true)
+            }
+        }
+        if (isPrincess) {
+            princess.type.findMethod { returnType(Object::class.java) }.createHook {
+                returnConstant(true)
+            }
         }
     }
 }

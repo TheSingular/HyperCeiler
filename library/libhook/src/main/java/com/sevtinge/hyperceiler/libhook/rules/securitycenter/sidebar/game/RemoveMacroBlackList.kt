@@ -20,7 +20,6 @@ package com.sevtinge.hyperceiler.libhook.rules.securitycenter.sidebar.game
 
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
 import io.github.lingqiqi5211.ezhooktool.core.findAllMethods
-import io.github.lingqiqi5211.ezhooktool.core.findMethod
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createHook
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createHooks
 import java.lang.reflect.Method
@@ -64,7 +63,9 @@ class RemoveMacroBlackList : BaseHook() {
 
     override fun init() {
         removeMacroBlackListMethod1.createHook {
-            returnConstant(ArrayList<String>())
+            before {
+                it.result = ArrayList<String>()
+            }
         }
 
         removeMacroBlackListMethod2.createHook {
@@ -72,12 +73,18 @@ class RemoveMacroBlackList : BaseHook() {
         }
 
         removeMacroBlackListClass3.apply {
-            this.findAllMethods { paramCount(2) }.createHooks {
-                    returnConstant(true)
-                }
-            this.findAllMethods { paramCount(3) }.createHooks {
-                    returnConstant(true)
-                }
+            this.findAllMethods {
+                paramCount(2)
+                returnType(Boolean::class.javaPrimitiveType!!)
+            }.createHooks {
+                returnConstant(true)
+            }
+            this.findAllMethods {
+                paramCount(3)
+                returnType(Boolean::class.javaPrimitiveType!!)
+            }.createHooks {
+                returnConstant(true)
+            }
         }
     }
 }

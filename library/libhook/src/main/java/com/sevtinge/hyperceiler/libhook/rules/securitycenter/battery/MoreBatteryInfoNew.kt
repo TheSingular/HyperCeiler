@@ -41,53 +41,45 @@ import java.util.Locale
 object MoreBatteryInfoNew : BaseHook() {
     override fun useDexKit() = true
 
+    private var manufacturingDateMethod: Method? = null
+    private var firstUsageDateMethod: Method? = null
+    private var fullCapacityMethod: Method? = null
+    private var designCapacityMethod: Method? = null
+
     override fun initDexKit(): Boolean {
-        manufacturingDateMethod.apply { isAccessible = true }
-        firstUsageDateMethod.apply { isAccessible = true }
-        fullCapacityMethod.apply { isAccessible = true }
-        designCapacityMethod.apply { isAccessible = true }
-
-        return true
-    }
-
-    private val manufacturingDateMethod by lazy<Method> {
-        requiredMember("manufacturingDate") {
+        manufacturingDateMethod = optionalMember<Method>("manufacturingDate") {
             it.findMethod {
                 matcher {
                     addUsingString("manufacturing_date")
                 }
-            }.single()
-        }
-    }
+            }.singleOrNull()
+        }?.apply { isAccessible = true }
 
-    private val firstUsageDateMethod by lazy<Method> {
-        requiredMember("firstUsageDate") {
+        firstUsageDateMethod = optionalMember<Method>("firstUsageDate") {
             it.findMethod {
                 matcher {
                     addUsingString("first_usage_date")
                 }
-            }.single()
-        }
-    }
+            }.singleOrNull()
+        }?.apply { isAccessible = true }
 
-    private val fullCapacityMethod by lazy<Method> {
-        requiredMember("chargeFull") {
+        fullCapacityMethod = optionalMember<Method>("chargeFull") {
             it.findMethod {
                 matcher {
                     addUsingString("getBatteryChargeFull")
                 }
-            }.single()
-        }
-    }
+            }.singleOrNull()
+        }?.apply { isAccessible = true }
 
-    private val designCapacityMethod by lazy<Method> {
-        requiredMember("chargeFullDesign") {
+        designCapacityMethod = optionalMember<Method>("chargeFullDesign") {
             it.findMethod {
                 matcher {
                     addUsingString("charge_full_design")
                 }
-            }.single()
-        }
+            }.singleOrNull()
+        }?.apply { isAccessible = true }
+
+        return true
     }
 
     private const val CHARGE_PROTECT_FRAGMENT_CLASS =
@@ -388,7 +380,7 @@ object MoreBatteryInfoNew : BaseHook() {
     }
 
     private fun resolveBatteryDateText(
-        officialMethod: Method,
+        officialMethod: Method?,
         fallbackProperty: Int,
         context: Context,
         label: String
@@ -450,7 +442,7 @@ object MoreBatteryInfoNew : BaseHook() {
     }
 
     private fun resolveCapacityText(
-        method: Method,
+        method: Method?,
         modRes: Resources,
         sysfsPaths: List<String>
     ): String {
@@ -502,7 +494,8 @@ object MoreBatteryInfoNew : BaseHook() {
         text?.let { setPreferenceText(preference, it) }
     }
 
-    private fun callDexKitStaticValue(method: Method): Any? {
+    private fun callDexKitStaticValue(method: Method?): Any? {
+        if (method == null) return null
         return runCatching {
             method.invoke(null)
         }.getOrNull()

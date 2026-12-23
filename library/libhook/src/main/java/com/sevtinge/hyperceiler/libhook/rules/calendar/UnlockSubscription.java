@@ -37,6 +37,8 @@ import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
 
 public class UnlockSubscription extends BaseHook {
 
+    private static final ThreadLocal<Integer> sTargetDepth = new ThreadLocal<>();
+
     Method targetMethod;
 
     @Override
@@ -64,24 +66,44 @@ public class UnlockSubscription extends BaseHook {
 
     @Override
     public void init() {
-        hookMethod(targetMethod, new IMethodHook() {
-            @Override
-            public void before(HookParam param) {
-                XposedLog.d(TAG, getPackageName(), "1");
-                try {
-                    findAndHookMethod(findClass("android.app.SharedPreferencesImpl$EditorImpl"), "putBoolean", String.class, boolean.class, new IMethodHook() {
-                        @Override
-                        public void before(HookParam param) {
-                            String param0 = (String) param.getArgs()[0];
-                            if (Objects.equals(param0, "key_subscription_display") ||
-                                    Objects.equals(param0, "key_import_todo") ||
-                                    Objects.equals(param0, "key_chinese_almanac_pref") ||
-                                    Objects.equals(param0, "key_weather_display") ||
-                                    Objects.equals(param0, "key_ai_time_parse")) param.getArgs()[1] = true;
-                        }
-                    });
-                } catch (Exception e) {
-                    XposedLog.e(TAG, getPackageName(), "Cannot hook android.app.SharedPreferencesImpl$EditorImpl.putBoolean(String, boolean)", e);
+        Class<?> editorImplClass = findClassIfExists("android.app.SharedPreferencesImpl$EditorImpl");
+        if (editorImplClass == null) {
+            XposedLog.e(TAG, getPackageName(), "Cannot find android.app.SharedPreferencesImpl$EditorImpl");
+            return;
+        }
+        try {
+            findAndHookMethod(editorImplClass, "putBoolean", String.class, boolean.class, new IMethodHook() {
+                @Override
+                public void before(HookParam param) {
+                    Integer depth = sTargetDepth.get();
+                    if (depth == null || depth <= 0) {
+                        return;
+                    }
+                    String param0 = (String) param.getArgs()[0];
+                    if (Objects.equals(param0, "key_subscription_display") ||
+                            Objects.equals(param0, "key_import_todo") ||
+                            Objects.equals(param0, "key_chinese_almanac_pref") ||
+                            Objects.equals(param0, "key_weather_display") ||
+                            Objects.equals(param0, "key_ai_time_parse")) {
+                        param.getArgs()[1] = true;
+                    }
+                }
+            });
+        } catch (Throwable e) {
+            XposedLog.e(TAG, getPackageName(), "Cannot hook android.app.SharedPreferencesImpl$EditorImpl.putBoolean(String, boolean)", e);
+            return;
+        }
+
+        chain(targetMethod, chain -> {
+            Integer prev = sTargetDepth.get();
+            sTargetDepth.set(prev == null ? 1 : prev + 1);
+            try {
+                return chain.proceed();
+            } finally {
+                if (prev == null || prev <= 0) {
+                    sTargetDepth.remove();
+                } else {
+                    sTargetDepth.set(prev);
                 }
             }
         });

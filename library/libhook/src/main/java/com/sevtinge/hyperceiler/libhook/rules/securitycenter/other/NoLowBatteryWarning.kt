@@ -25,14 +25,19 @@ import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook
 
 object NoLowBatteryWarning : BaseHook() {
     override fun init() {
-        val settingHook: IMethodHook = object : IMethodHook {
+        hookAllMethods(Settings.System::class.java, "getInt", object : IMethodHook {
             override fun before(param: HookParam) {
-                val key = param.args[1] as String
-                if ("low_battery_dialog_disabled" == key) param.result = 1
-                else if ("low_battery_sound" == key) param.result = null
+                if (param.args.size > 1 && "low_battery_dialog_disabled" == param.args[1]) {
+                    param.result = 1
+                }
             }
-        }
-        hookAllMethods(Settings.System::class.java, "getInt", settingHook)
-        hookAllMethods(Settings.System::class.java, "getString", settingHook)
+        })
+        hookAllMethods(Settings.System::class.java, "getString", object : IMethodHook {
+            override fun before(param: HookParam) {
+                if (param.args.size > 1 && "low_battery_sound" == param.args[1]) {
+                    param.result = null
+                }
+            }
+        })
     }
 }

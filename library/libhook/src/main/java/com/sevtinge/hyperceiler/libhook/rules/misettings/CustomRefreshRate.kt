@@ -48,9 +48,11 @@ object CustomRefreshRate : BaseHook() {
             }
         }
 
-        resultClass.declaredFields.first { field ->
-            Modifier.isFinal(field.modifiers) && Modifier.isStatic(field.modifiers)
-        }.apply { isAccessible = true }.set(null, true)
+        resultClass.declaredFields.firstOrNull { field ->
+            Modifier.isFinal(field.modifiers) &&
+                Modifier.isStatic(field.modifiers) &&
+                field.type == Boolean::class.javaPrimitiveType
+        }?.apply { isAccessible = true }?.set(null, true)
     }
 }
 

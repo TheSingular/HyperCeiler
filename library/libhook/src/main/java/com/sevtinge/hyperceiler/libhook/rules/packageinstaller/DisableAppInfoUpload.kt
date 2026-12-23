@@ -147,7 +147,7 @@ object DisableAppInfoUpload : BaseHook() {
         XposedLog.d(
             TAG, lpparam.packageName,
             "'${prefix}' find methods: " + list.stream().map {
-                "${it.javaClass.name}#${
+                "${it.declaringClass.name}#${
                     it.name
                 }"
             }.collect(Collectors.joining(" | "))

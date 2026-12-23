@@ -30,17 +30,16 @@ class RemoveOpenAppConfirmationPopup : BaseHook() {
     override fun init() {
         loadClass("android.widget.TextView").findMethod { name("setText"); parameterTypes(CharSequence::class.java) }.createHook {
                 after {
+                    if (it.args.isEmpty()) return@after
+                    val text = it.args[0]?.toString() ?: return@after
                     val textView = it.thisObject as TextView
-                    if (it.args.isNotEmpty() && it.args[0]?.toString().equals(
-                            textView.context.resources.getString(
-                                textView.context.resources.getIdentifier(
-                                    "button_text_accept",
-                                    "string",
-                                    textView.context.packageName
-                                )
-                            )
-                        )
-                    ) {
+                    val res = textView.context.resources
+                    val resId = res.getIdentifier(
+                        "button_text_accept",
+                        "string",
+                        textView.context.packageName
+                    )
+                    if (resId != 0 && text == res.getString(resId)) {
                         textView.performClick()
                     }
                 }

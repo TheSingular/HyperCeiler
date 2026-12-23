@@ -21,7 +21,6 @@ package com.sevtinge.hyperceiler.libhook.rules.packageinstaller
 import android.content.Context
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
 import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook
-import com.sevtinge.hyperceiler.libhook.utils.hookapi.dexkit.DexKit
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createHook
 import java.lang.reflect.Method
@@ -30,9 +29,28 @@ object DisableCloudCheck : BaseHook() {
 
     override fun useDexKit() = true
 
+    private var fetchMethods: List<Method> = emptyList()
+
     override fun initDexKit(): Boolean {
         method1
         method2
+        // 签名对应：public final java.lang.Object c(Context, g, int, ApkInfo, HashMap, Continuation)
+        fetchMethods = optionalMemberList("DisableCloudCheck_Fetch") {
+            it.findMethod {
+                matcher {
+                    paramCount = 6
+                    paramTypes(
+                        Context::class.java.name,
+                        "",
+                        Int::class.javaPrimitiveType?.name ?: "int",
+                        "com.miui.packageInstaller.model.ApkInfo",
+                        HashMap::class.java.name,
+                        "kotlin.coroutines.Continuation"
+                    )
+                    returnType = Any::class.java.name
+                }
+            }
+        }
         return true
     }
 
@@ -58,24 +76,6 @@ object DisableCloudCheck : BaseHook() {
     }
 
     override fun init() {
-        // 签名对应：public final java.lang.Object c(Context, g, int, ApkInfo, HashMap, Continuation)
-        val methods = DexKit.findMemberList<Method>("DisableCloudCheck_Fetch") {
-            it.findMethod {
-                matcher {
-                    paramCount = 6
-                    paramTypes(
-                        Context::class.java.name,
-                        "",
-                        Int::class.javaPrimitiveType?.name ?: "int",
-                        "com.miui.packageInstaller.model.ApkInfo",
-                        HashMap::class.java.name,
-                        "kotlin.coroutines.Continuation"
-                    )
-                    returnType = Any::class.java.name
-                }
-            }
-        }
-
         hookMethod(method1, object : IMethodHook {
             override fun before(param: HookParam) {
                 callMethod(param.thisObject, method2.name, param.args[0])
@@ -83,7 +83,7 @@ object DisableCloudCheck : BaseHook() {
             }
         })
 
-        methods.forEach { method ->
+        fetchMethods.forEach { method ->
             try {
                 method.createHook {
                     replace { param ->
@@ -99,7 +99,7 @@ object DisableCloudCheck : BaseHook() {
                             BaseHook.invokeOriginalMethod(
                                 param.executable as Method,
                                 param.thisObject,
-                                param.args
+                                *param.args
                             )
                         }
                     }

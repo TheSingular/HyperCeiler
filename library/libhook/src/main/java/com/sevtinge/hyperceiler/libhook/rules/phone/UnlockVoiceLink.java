@@ -33,7 +33,10 @@ public class UnlockVoiceLink extends BaseHook {
                 param.setResult(true);
             }
         });
-        com.sevtinge.hyperceiler.libhook.base.BaseHook.setStaticBooleanField(findClassIfExists("com.android.phone.CloudController.TelephonyCloudController"), "CLOUD_VOICE_LINK_FEATURE_DISABLED", false);
+        Class<?> telephonyCloudControllerCls = findClassIfExists("com.android.phone.CloudController.TelephonyCloudController");
+        if (telephonyCloudControllerCls != null) {
+            setStaticBooleanField(telephonyCloudControllerCls, "CLOUD_VOICE_LINK_FEATURE_DISABLED", false);
+        }
 
     }
 }

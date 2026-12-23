@@ -195,11 +195,26 @@ object UnlockCustomPhotoFrames : BaseHook() {
         if (isLeica && !is24012Version && methodB != null) {
             // 1.10.0.0.6 新增 Xiaomi 15 Ultra 独占定制画框
             // 2.4.0.1.2 取消独占状态
-            methodB?.createBeforeHook {
-                AndroidBuildCls.setStaticObjectField(
-                    "DEVICE",
-                    "xuanyuan"
-                )
+            val origDeviceStack = ThreadLocal<ArrayDeque<Any?>>()
+            methodB?.createHook {
+                before {
+                    val stack = origDeviceStack.get() ?: ArrayDeque<Any?>().also { origDeviceStack.set(it) }
+                    stack.addLast(getStaticObjectField(AndroidBuildCls, "DEVICE"))
+                    AndroidBuildCls.setStaticObjectField(
+                        "DEVICE",
+                        "xuanyuan"
+                    )
+                }
+                after {
+                    val stack = origDeviceStack.get() ?: return@after
+                    val orig = if (stack.isNotEmpty()) stack.removeLast() else null
+                    if (stack.isEmpty()) {
+                        origDeviceStack.remove()
+                    }
+                    if (orig != null) {
+                        AndroidBuildCls.setStaticObjectField("DEVICE", orig)
+                    }
+                }
             }
         }
 
@@ -256,7 +271,7 @@ object UnlockCustomPhotoFrames : BaseHook() {
                     .createHook {
                         before {
                             // 忽略时间和机型限制
-                            val limitation = it.args[0] as String
+                            val limitation = it.args[0] as? String ?: return@before
                             if (limitation.contains("limitation")) {
                                 XposedLog.d(TAG, lpparam.packageName, "block limitation optJSONObject")
                                 it.result = null

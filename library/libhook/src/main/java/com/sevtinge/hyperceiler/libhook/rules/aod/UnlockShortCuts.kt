@@ -24,15 +24,13 @@ import io.github.lingqiqi5211.ezhooktool.core.loadClass
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createAfterHook
 
 object UnlockShortCuts : BaseHook() {
-    var list: MutableList<String> = mutableListOf()
-
     override fun init() {
         loadClass("com.miui.keyguard.shortcuts.utils.DataUtils")
             .findMethod {
                 name("loadWhiteItems")
             }.createAfterHook {
                 val originalResult = it.result as? List<*> ?: return@createAfterHook
-                list.clear()
+                val list = ArrayList<String>(originalResult.size + 1)
 
                 originalResult.forEach { item ->
                     if (item is String) {
@@ -40,7 +38,9 @@ object UnlockShortCuts : BaseHook() {
                     }
                 }
 
-                list.add("com.sevtinge.hyperceiler-HYPERCEILER")
+                if (!list.contains("com.sevtinge.hyperceiler-HYPERCEILER")) {
+                    list.add("com.sevtinge.hyperceiler-HYPERCEILER")
+                }
                 it.result = list
             }
     }

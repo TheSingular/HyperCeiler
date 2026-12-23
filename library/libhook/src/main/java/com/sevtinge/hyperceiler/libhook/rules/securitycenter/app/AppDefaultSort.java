@@ -20,8 +20,6 @@ package com.sevtinge.hyperceiler.libhook.rules.securitycenter.app;
 
 import android.os.Bundle;
 
-import androidx.fragment.app.Fragment;
-
 import com.sevtinge.hyperceiler.common.log.XposedLog;
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge;
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
@@ -34,39 +32,44 @@ import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 public class AppDefaultSort extends BaseHook {
 
     Class<?> mAppManagerCls;
-    String fragCls = null;
 
     @Override
     public void init() {
 
         mAppManagerCls = findClassIfExists("com.miui.appmanager.AppManagerMainActivity");
+        if (mAppManagerCls == null) return;
 
         findAndHookMethod(mAppManagerCls, "onCreate", Bundle.class, new IMethodHook() {
             @Override
             public void before(HookParam param) {
                 param.getArgs()[0] = checkBundle((Bundle) param.getArgs()[0]);
-                Class<?> mFragXCls = findClassIfExists("androidx.fragment.app.Fragment");
-                Field[] fields = param.getThisObject().getClass().getDeclaredFields();
-                for (Field field : fields) {
-                    if (Fragment.class.isAssignableFrom(field.getType()) || (mFragXCls != null && mFragXCls.isAssignableFrom(field.getType()))) {
-                        fragCls = field.getType().getCanonicalName();
-                        break;
-                    }
-                }
-                if (fragCls != null) {
-                    hookAllMethods(fragCls, "onActivityCreated", new IMethodHook() {
-                        @Override
-                        public void before(final HookParam param) {
-                            try {
-                                param.getArgs()[0] = checkBundle((Bundle) param.getArgs()[0]);
-                            } catch (Throwable t) {
-                                XposedLog.e(TAG, getPackageName(), "", t);
-                            }
-                        }
-                    });
-                }
             }
         });
+
+        Class<?> mFragXCls = findClassIfExists("androidx.fragment.app.Fragment");
+        Class<?> fragType = null;
+        for (Field field : mAppManagerCls.getDeclaredFields()) {
+            Class<?> type = field.getType();
+            if (android.app.Fragment.class.isAssignableFrom(type)
+                || (mFragXCls != null && mFragXCls.isAssignableFrom(type))) {
+                fragType = type;
+                break;
+            }
+        }
+        if (fragType != null) {
+            hookAllMethods(fragType, "onActivityCreated", new IMethodHook() {
+                @Override
+                public void before(final HookParam param) {
+                    try {
+                        if (param.getArgs().length > 0) {
+                            param.getArgs()[0] = checkBundle((Bundle) param.getArgs()[0]);
+                        }
+                    } catch (Throwable t) {
+                        XposedLog.e(TAG, getPackageName(), "", t);
+                    }
+                }
+            });
+        }
     }
 
     public static Bundle checkBundle(Bundle bundle) {

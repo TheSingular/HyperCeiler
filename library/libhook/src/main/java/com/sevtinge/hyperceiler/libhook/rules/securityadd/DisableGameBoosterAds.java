@@ -36,7 +36,7 @@ public class DisableGameBoosterAds extends BaseHook {
     private Method mIsInternationalMethod;
     private Method mXunyouMethod;
 
-    private static final ThreadLocal<Boolean> sInIsInternational = new ThreadLocal<>();
+    private static final ThreadLocal<Integer> sInIsInternationalDepth = new ThreadLocal<>();
 
     @Override
     protected boolean useDexKit() {
@@ -73,19 +73,27 @@ public class DisableGameBoosterAds extends BaseHook {
         findAndChainMethod(JSONObject.class, "put",
             String.class, boolean.class,
             (XposedInterface.Hooker) chain -> {
-                if (Boolean.TRUE.equals(sInIsInternational.get())) {
-                    chain.getArgs().set(1, true);
+                Integer depth = sInIsInternationalDepth.get();
+                if (depth != null && depth > 0 && "is_international".equals(chain.getArg(0))) {
+                    Object[] args = chain.getArgs().toArray();
+                    args[1] = true;
+                    return chain.proceed(args);
                 }
                 return chain.proceed();
             }
         );
 
         chain(mIsInternationalMethod, chain -> {
-            sInIsInternational.set(true);
+            Integer prev = sInIsInternationalDepth.get();
+            sInIsInternationalDepth.set(prev == null ? 1 : prev + 1);
             try {
                 return chain.proceed();
             } finally {
-                sInIsInternational.remove();
+                if (prev == null || prev <= 0) {
+                    sInIsInternationalDepth.remove();
+                } else {
+                    sInIsInternationalDepth.set(prev);
+                }
             }
         });
 

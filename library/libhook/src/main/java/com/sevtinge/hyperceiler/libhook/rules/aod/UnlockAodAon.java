@@ -24,6 +24,8 @@ public class UnlockAodAon extends BaseHook {
     @Override
     public void init() {
         Class<?> mAodUtils = findClassIfExists("com.miui.aod.Utils");
-        setStaticBooleanField(mAodUtils, "SUPPORT_AOD_AON", true);
+        if (mAodUtils != null) {
+            setStaticBooleanField(mAodUtils, "SUPPORT_AOD_AON", true);
+        }
     }
 }
