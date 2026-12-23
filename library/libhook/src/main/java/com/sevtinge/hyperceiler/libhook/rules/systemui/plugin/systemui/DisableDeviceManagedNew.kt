@@ -20,11 +20,8 @@ package com.sevtinge.hyperceiler.libhook.rules.systemui.plugin.systemui
 
 import android.app.admin.DevicePolicyManager
 import io.github.lingqiqi5211.ezhooktool.core.findMethod
-import io.github.lingqiqi5211.ezhooktool.core.java.Constructors
 import io.github.lingqiqi5211.ezhooktool.core.loadClass
-import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createAfterHook
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createHook
-import io.github.lingqiqi5211.ezhooktool.xposed.dsl.setObjectField
 
 object DisableDeviceManagedNew {
     @JvmStatic
@@ -32,12 +29,6 @@ object DisableDeviceManagedNew {
         val securityController by lazy {
             loadClass("miui.systemui.controlcenter.policy.SecurityController", classLoader)
         }
-
-        Constructors.find(securityController)
-            .filterByParamCount(5)
-            .first().createAfterHook {
-                it.thisObject.setObjectField("hasCACerts", null)
-            }
 
         DevicePolicyManager::class.java.findMethod { name("isDeviceManaged") }.createHook {
                 returnConstant(false)
