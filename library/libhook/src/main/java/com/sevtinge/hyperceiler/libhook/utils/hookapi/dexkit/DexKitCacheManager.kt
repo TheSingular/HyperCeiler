@@ -257,8 +257,8 @@ internal object DexKitCacheManager {
                             }
                         }
                     } catch (second: Throwable) {
-                        second.addSuppressed(first)
-                        fallbackError = second
+                        first.addSuppressed(second)
+                        fallbackError = first
                     }
                     if (!loaded) {
                         throw fallbackError ?: first
