@@ -94,7 +94,9 @@ public class DoubleTap extends BaseHook {
                 float rawY = motionEvent.getRawY();
                 if (Math.abs(rawX - this.mActionDownRawX) <= ((float) this.mTouchSlop) && Math.abs(rawY - this.mActionDownRawY) <= ((float) this.mTouchSlop)) {
                     long MAX_DURATION = 500;
-                    if (SystemClock.elapsedRealtime() - this.mLastClickTime > MAX_DURATION || rawY - this.mFirstClickRawY > (float) this.mTouchSlop || rawX - this.mFirstClickRawX > (float) this.mTouchSlop) {
+                    if (SystemClock.elapsedRealtime() - this.mLastClickTime > MAX_DURATION
+                        || Math.abs(rawY - this.mFirstClickRawY) > (float) this.mTouchSlop
+                        || Math.abs(rawX - this.mFirstClickRawX) > (float) this.mTouchSlop) {
                         this.mClickCount = 0;
                     }
                     this.mClickCount++;

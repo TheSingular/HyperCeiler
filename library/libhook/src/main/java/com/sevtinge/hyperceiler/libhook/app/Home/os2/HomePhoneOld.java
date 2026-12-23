@@ -238,7 +238,9 @@ public class HomePhoneOld extends BaseLoad {
         initHook(new HideNewInstallIndicator(), PrefsBridge.getBoolean("home_title_title_new_install"));
         initHook(new IconTitleCustomization(), PrefsBridge.getBoolean("home_title_title_icontitlecustomization_onoff"));
         initHook(new HiddenAllTitle(), PrefsBridge.getBoolean("home_drawer_font_hidden"));
-        initHook(new TitleFontSize());
+        initHook(new TitleFontSize(),
+                PrefsBridge.getInt("home_title_font_size", 12) != 12 ||
+                        PrefsBridge.getInt("home_drawer_title_font_size", 12) != 12);
         initHook(IconTitleColor.INSTANCE, PrefsBridge.getInt("home_title_title_color", -1) != -1);
         initHook(new UnlockHotseatIcon(), PrefsBridge.getBoolean("home_dock_unlock_hotseat"));
         initHook(new IconMessageColorCustom(), PrefsBridge.getBoolean("home_title_notif_color"));

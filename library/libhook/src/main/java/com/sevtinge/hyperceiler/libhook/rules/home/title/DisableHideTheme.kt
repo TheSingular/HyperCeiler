@@ -18,13 +18,20 @@
 */
 package com.sevtinge.hyperceiler.libhook.rules.home.title
 
+import com.sevtinge.hyperceiler.libhook.appbase.mihome.HomeBaseHookNew
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
 import io.github.lingqiqi5211.ezhooktool.core.findAllMethods
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createBeforeHooks
 
-object DisableHideTheme: BaseHook() {
+object DisableHideTheme : BaseHook() {
     override fun init() {
-        findClass("com.miui.home.launcher.DeviceConfig").findAllMethods { name("needHideThemeManager") }
+        val deviceConfigClass =
+            findClassIfExists(HomeBaseHookNew.DEVICE_CONFIG_NEW)?.takeIf {
+                it.findAllMethods { name("needHideThemeManager") }.isNotEmpty()
+            } ?: findClassIfExists(HomeBaseHookNew.DEVICE_CONFIG_OLD)
+                ?: return
+
+        deviceConfigClass.findAllMethods { name("needHideThemeManager") }
             .createBeforeHooks {
                 it.result = false
             }

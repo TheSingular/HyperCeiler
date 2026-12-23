@@ -19,14 +19,26 @@
 package com.sevtinge.hyperceiler.libhook.rules.home.dock
 
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
-import io.github.lingqiqi5211.ezhooktool.core.findMethod
-import io.github.lingqiqi5211.ezhooktool.core.loadClass
+import io.github.lingqiqi5211.ezhooktool.core.findMethodOrNull
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createHook
+import java.util.Collections
 
 object DisableRecentsIcon : BaseHook() {
     override fun init() {
-        loadClass("com.miui.home.launcher.hotseats.HotSeatsListRecentsAppProvider").findMethod { name("updateFinalRecommendTasks") }.createHook {
-                returnConstant(true)
+        val providerClass =
+            findClassIfExists("com.miui.home.launcher.hotseats.HotSeatsListRecentsAppProvider") ?: return
+
+        providerClass.findMethodOrNull { name("updateFinalRecommendTasks") }?.createHook {
+            returnConstant(true)
+        }
+        providerClass.findMethodOrNull { name("getLimitCount") }?.createHook {
+            returnConstant(0)
+        }
+        providerClass.findMethodOrNull { name("isNeedUpdateRecommend") }?.createHook {
+            returnConstant(false)
+        }
+        providerClass.findMethodOrNull { name("getRecommendApps") }?.createHook {
+            returnConstant(Collections.emptyList<Any>())
         }
     }
 }

@@ -19,42 +19,41 @@
 
 package com.sevtinge.hyperceiler.libhook.rules.home.title;
 
-import android.content.Context;
-
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
-import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
-
-import java.util.List;
 
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
+import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
 public class HideReportText extends BaseHook {
+    private final ThreadLocal<Boolean> mInUninstallDialogInit = ThreadLocal.withInitial(() -> Boolean.FALSE);
+
     @Override
     public void init() {
-        try {
-            findAndHookMethod("com.miui.home.launcher.uninstall.BaseUninstallDialog", "init", Context.class, List.class, new IMethodHook() {
-                @Override
-                public void before(HookParam param) {
-                    findAndHookMethod("com.miui.home.launcher.ShortcutInfo", "getInstallerPackageName", new IMethodHook() {
-                        @Override
-                        public void before(HookParam param) {
-                            param.setResult("com.xiaomi.market");
-                        }
-                    });
-                }
-            });
-        } catch (Throwable t) {
-            findAndHookMethod("com.miui.home.launcher.uninstall.BaseUninstallDialog", "init", Context.class, List.class, String.class, new IMethodHook() {
-                @Override
-                public void before(HookParam param) {
-                    findAndHookMethod("com.miui.home.launcher.ShortcutInfo", "getInstallerPackageName", new IMethodHook() {
-                        @Override
-                        public void before(HookParam param) {
-                            param.setResult("com.xiaomi.market");
-                        }
-                    });
-                }
-            });
+        Class<?> dialogClass = findClassIfExists("com.miui.home.launcher.uninstall.BaseUninstallDialog");
+        Class<?> shortcutInfoClass = findClassIfExists("com.miui.home.launcher.ShortcutInfo");
+        if (dialogClass == null || shortcutInfoClass == null) {
+            return;
         }
+
+        hookAllMethods(shortcutInfoClass, "getInstallerPackageName", new IMethodHook() {
+            @Override
+            public void before(HookParam param) {
+                if (Boolean.TRUE.equals(mInUninstallDialogInit.get())) {
+                    param.setResult("com.xiaomi.market");
+                }
+            }
+        });
+
+        hookAllMethods(dialogClass, "init", new IMethodHook() {
+            @Override
+            public void before(HookParam param) {
+                mInUninstallDialogInit.set(Boolean.TRUE);
+            }
+
+            @Override
+            public void after(HookParam param) {
+                mInUninstallDialogInit.remove();
+            }
+        });
     }
 }

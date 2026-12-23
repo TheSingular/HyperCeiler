@@ -23,5 +23,6 @@ package com.sevtinge.hyperceiler.libhook.appbase.mihome
 annotation class Version(
     val min: Int = Int.MIN_VALUE,
     val max: Int = Int.MAX_VALUE,
-    val isPad: Boolean = false
+    val isPad: Boolean = false,
+    val anyDevice: Boolean = false
 )

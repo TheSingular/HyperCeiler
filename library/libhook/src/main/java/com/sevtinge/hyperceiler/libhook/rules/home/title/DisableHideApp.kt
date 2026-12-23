@@ -22,13 +22,11 @@ import android.content.ComponentName
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge
 import com.sevtinge.hyperceiler.libhook.appbase.mihome.HomeBaseHookNew
 import com.sevtinge.hyperceiler.libhook.appbase.mihome.Version
-import com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.Miui.IS_INTERNATIONAL_BUILD
 import io.github.lingqiqi5211.ezhooktool.core.java.Constructors
-import io.github.lingqiqi5211.ezhooktool.core.loadClass
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createHook
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getObjectField
 
-@Suppress("unchecked_cast")
+@Suppress("UNCHECKED_CAST")
 object DisableHideApp : HomeBaseHookNew() {
 
     private val isShowFileManager by lazy {
@@ -39,34 +37,16 @@ object DisableHideApp : HomeBaseHookNew() {
         PrefsBridge.getBoolean("home_title_disable_hide_google")
     }
 
-    @Version(isPad = false, min = 600000000)
-    private fun initOS3Hook() {
-        if (IS_INTERNATIONAL_BUILD) return
-
-        Constructors.find(loadClass("com.miui.home.model.core.AppFilter"))
-            .first().createHook {
+    private fun hookAppFilter(className: String) {
+        val appFilterClass = findClassIfExists(className) ?: return
+        val ctors = Constructors.find(appFilterClass).toList()
+        for (ctor in ctors) {
+            ctor.createHook {
                 after { param ->
-                    val skippedItem =
-                        param.thisObject.getObjectField("mSkippedItems") as HashSet<ComponentName>
-
-                    if (isShowFileManager) {
-                        skippedItem.removeIf {
-                            it.packageName == "com.google.android.documentsui"
-                        }
-                    }
-                }
-            }
-    }
-
-
-    override fun initBase() {
-        if (IS_INTERNATIONAL_BUILD) return
-
-        Constructors.find(loadClass("com.miui.home.launcher.AppFilter"))
-            .first().createHook {
-                after { param ->
-                    val skippedItem =
-                        param.thisObject.getObjectField("mSkippedItems") as HashSet<ComponentName>
+                    val skippedItem = (
+                        runCatching { param.thisObject.getObjectField("mSkippedItems") }.getOrNull()
+                            ?: runCatching { getStaticObjectField(appFilterClass, "mSkippedItems") }.getOrNull()
+                        ) as? MutableSet<ComponentName> ?: return@after
 
                     if (isShowFileManager) {
                         skippedItem.removeIf {
@@ -76,11 +56,21 @@ object DisableHideApp : HomeBaseHookNew() {
 
                     if (isDisableHideGoogle) {
                         skippedItem.removeIf {
-                            it.packageName == "com.google.android.googlequicksearchbox"
-                                || it.packageName == "com.google.android.gms"
+                            it.packageName == "com.google.android.googlequicksearchbox" ||
+                                it.packageName == "com.google.android.gms"
                         }
                     }
                 }
             }
+        }
+    }
+
+    @Version(isPad = false, min = 600000000)
+    private fun initOS3Hook() {
+        hookAppFilter("com.miui.home.model.core.AppFilter")
+    }
+
+    override fun initBase() {
+        hookAppFilter("com.miui.home.launcher.AppFilter")
     }
 }

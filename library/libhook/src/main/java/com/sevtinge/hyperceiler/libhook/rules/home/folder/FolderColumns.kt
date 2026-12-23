@@ -414,32 +414,4 @@ object FolderColumns : HomeBaseHookNew() {
                 }
         }
     }
-
-    /*@Version(isPad = false, max = 539309777)
-    private fun initOldHook() {
-        val value = PrefsBridge.getInt("home_folder_columns", 3)
-        if (value == 3) return
-        "com.miui.home.launcher.Folder".findClass().hookAfterAllMethods(
-            "bind"
-        ) {
-            val columns: Int = value
-            val mContent = XposedHelpers.getObjectField(it.thisObject, "mContent") as GridView
-            mContent.numColumns = columns
-            if (PrefsBridge.getBoolean("home_folder_width") && (columns > 3)) {
-                mContent.setPadding(0, 0, 0, 0)
-                val lp = mContent.layoutParams
-                lp.width = ViewGroup.LayoutParams.MATCH_PARENT
-                mContent.layoutParams = lp
-            }
-            if (columns > 3) {
-                val mBackgroundView = XposedHelpers.getObjectField(it.thisObject, "mBackgroundView") as ViewGroup
-                mBackgroundView.setPadding(
-                    mBackgroundView.paddingLeft / 3,
-                    mBackgroundView.paddingTop,
-                    mBackgroundView.paddingRight / 3,
-                    mBackgroundView.paddingBottom
-                )
-            }
-        }
-    }*/
 }
