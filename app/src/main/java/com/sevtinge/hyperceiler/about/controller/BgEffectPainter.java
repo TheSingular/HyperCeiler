@@ -12,8 +12,9 @@ import androidx.annotation.RawRes;
 import com.sevtinge.hyperceiler.R;
 import com.sevtinge.hyperceiler.common.log.AndroidLog;
 
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
-import java.util.Scanner;
+import java.nio.charset.StandardCharsets;
 
 import fan.animation.Folme;
 import fan.animation.FolmeEase;
@@ -38,8 +39,9 @@ public class BgEffectPainter {
     private float[] uBgBound = {0.0f, 0.4489f, 1.0f, 0.5511f};
     private final float[] uColors = {0.57f, 0.76f, 0.98f, 1.0f, 0.98f, 0.85f, 0.68f, 1.0f, 0.98f, 0.75f, 0.93f, 1.0f, 0.73f, 0.7f, 0.98f, 1.0f};
     private float prevT = 0.0f;
-    private final float colorInterpT = 0.0f;
-    private final float gradientSpeed = 1.0f;
+    private float colorInterpT = 0.0f;
+    private static volatile String sCachedShaderSource;
+    private float gradientSpeed = 1.0f;
 
     public BgEffectPainter(Context context) {
         String loadShader = loadShader(context.getResources(), R.raw.bg_frag);
@@ -98,19 +100,19 @@ public class BgEffectPainter {
     }
 
     private String loadShader(Resources resources, @RawRes int id) {
-        try {
-            InputStream stream = resources.openRawResource(id);
-            Scanner scanner = new Scanner(stream);
-            StringBuilder sb = new StringBuilder();
-            while (scanner.hasNextLine()) {
-                sb.append(scanner.nextLine());
-                sb.append("\n");
+        String cached = sCachedShaderSource;
+        if (cached != null) {
+            return cached;
+        }
+        try (InputStream stream = resources.openRawResource(id)) {
+            ByteArrayOutputStream baos = new ByteArrayOutputStream(4096);
+            byte[] buf = new byte[4096];
+            int len;
+            while ((len = stream.read(buf)) != -1) {
+                baos.write(buf, 0, len);
             }
-            String s = sb.toString();
-            scanner.close();
-            if (stream != null) {
-                stream.close();
-            }
+            String s = baos.toString(StandardCharsets.UTF_8);
+            sCachedShaderSource = s;
             return s;
         } catch (Exception e) {
             AndroidLog.e("BgEffectPainter", "loadShader failed", e);
@@ -147,6 +149,7 @@ public class BgEffectPainter {
 
     private void executeAnim() {
         if (stateStyle != null) {
+            mHandler.removeCallbacksAndMessages(null);
             stateStyle.setTo("colorInterpT", Float.valueOf(0.0f));
             stateStyle.to("colorInterpT", Float.valueOf(1.0f), animConfig1);
             stateStyle.to("gradientSpeed", Float.valueOf(mBgEffectData.gradientSpeedChange), animConfig1);
@@ -167,10 +170,21 @@ public class BgEffectPainter {
         mBgRuntimeShader.setFloatUniform("uBound", uBound);
         mBgEffectData = mBgEffectDataManager.getData(deviceType, themeMode);
         uAnimTime = 0.0f;
+        cycleCount = 0.0f;
+        prevT = 0.0f;
+        colorInterpT = 0.0f;
+        gradientSpeed = mBgEffectData.gradientSpeedRest;
         startColorValue = mBgEffectData.gradientColors2;
         endColorValue = mBgEffectData.gradientColors2;
+        linearInterpolate(uColors, startColorValue, endColorValue, colorInterpT);
+        if (stateStyle != null) {
+            stateStyle.cancel();
+            stateStyle.setTo("colorInterpT", colorInterpT);
+            stateStyle.setTo("gradientSpeed", gradientSpeed);
+        }
         mBgRuntimeShader.setFloatUniform("uTranslateY", mBgEffectData.uTranslateY);
         mBgRuntimeShader.setFloatUniform("uPoints", mBgEffectData.uPoints);
+        mBgRuntimeShader.setFloatUniform("uColors", uColors);
         mBgRuntimeShader.setFloatUniform("uNoiseScale", mBgEffectData.uNoiseScale);
         mBgRuntimeShader.setFloatUniform("uPointOffset", mBgEffectData.uPointOffset);
         mBgRuntimeShader.setFloatUniform("uPointRadiusMulti", mBgEffectData.uPointRadiusMulti);

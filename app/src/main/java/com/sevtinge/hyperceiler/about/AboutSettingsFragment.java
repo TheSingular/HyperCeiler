@@ -21,6 +21,7 @@ import android.os.Looper;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.TextView;
@@ -98,16 +99,21 @@ public class AboutSettingsFragment extends BasePreferenceFragment
     private final List<View> mCards = new ArrayList<>();
     private final Handler mHandler = new Handler(Looper.getMainLooper());
 
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private volatile ExecutorService executor = Executors.newSingleThreadExecutor();
     private ConnectivityManager connectivityManager;
     private ConnectivityManager.NetworkCallback networkCallback;
     private long lastNetworkCheck = 0;
 
     private boolean userInfoUpdated = false;
+    private boolean mTabVisible = false;
+    private boolean mNetworkInitialized = false;
 
     @NonNull
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
+        if (executor.isShutdown()) {
+            executor = Executors.newSingleThreadExecutor();
+        }
         if (container != null) {
             updateFragmentView(container);
         }
@@ -160,8 +166,31 @@ public class AboutSettingsFragment extends BasePreferenceFragment
             return;
         }
 
+        if (mTabVisible) {
+            initNetworkIfNeeded();
+        }
+    }
+
+    private void initNetworkIfNeeded() {
+        if (mNetworkInitialized || mAuthor == null) {
+            return;
+        }
+        mNetworkInitialized = true;
         checkNetwork();
         registerNetworkCallback();
+    }
+
+    public void setTabVisible(boolean visible) {
+        if (mTabVisible == visible) {
+            return;
+        }
+        mTabVisible = visible;
+        if (visible) {
+            initNetworkIfNeeded();
+            startRuntimeShader();
+        } else {
+            pauseRuntimeShader();
+        }
     }
 
     private void loadInfoFromNetwork() {
@@ -260,10 +289,20 @@ public class AboutSettingsFragment extends BasePreferenceFragment
             }
         }
         if (mHandler != null && !isReboot) {
-            startRuntimeShader();
+            if (mTabVisible) {
+                startRuntimeShader();
+            } else {
+                prepareRuntimeShaderStaticFrame();
+            }
         }
         isReboot = false;
         //setShadowEffect();
+    }
+
+    @Override
+    public void onStop() {
+        stopRuntimeShader();
+        super.onStop();
     }
 
     @Override
@@ -277,7 +316,14 @@ public class AboutSettingsFragment extends BasePreferenceFragment
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         setActionBar();
-        startRuntimeShader();
+        if (mBgEffectController != null) {
+            mBgEffectController.stop();
+        }
+        if (mTabVisible) {
+            startRuntimeShader();
+        } else {
+            prepareRuntimeShaderStaticFrame();
+        }
         setRecyclerViewPadding();
     }
 
@@ -431,7 +477,11 @@ public class AboutSettingsFragment extends BasePreferenceFragment
             mBgEffectView = mContentView.findViewById(R.id.bgEffectView);
             mBgEffectController = new BgEffectController(mBgEffectView);
         }
-        startRuntimeShader();
+        if (mTabVisible) {
+            startRuntimeShader();
+        } else {
+            prepareRuntimeShaderStaticFrame();
+        }
     }
 
     private void setContentViewPadding() {
@@ -452,36 +502,80 @@ public class AboutSettingsFragment extends BasePreferenceFragment
         }
     }
 
+    private void prepareRuntimeShaderStaticFrame() {
+        if (mBgEffectView == null || mBgEffectController == null || DeviceUtils.isMiuiLiteRom()) {
+            return;
+        }
+        Context context = getSafeContext();
+        ActionBar actionBar = getAppCompatActionBar();
+        if (context == null || actionBar == null) {
+            return;
+        }
+        mBgEffectController.prepareStaticFrame(context.getApplicationContext(), mBgEffectView, actionBar);
+    }
+
     private void startRuntimeShader() {
-        if (mBgEffectView != null) {
+        if (mBgEffectView != null && mTabVisible) {
             if (!DeviceUtils.isMiuiLiteRom()) {
-                postIfViewAlive(mBgEffectView, () -> {
-                    Context context = getSafeContext();
-                    ActionBar actionBar = getAppCompatActionBar();
-                    if (context == null || actionBar == null || mBgEffectController == null) {
-                        return;
+                Context context = getSafeContext();
+                ActionBar actionBar = getAppCompatActionBar();
+                if (context != null && actionBar != null && mBgEffectController != null
+                    && mBgEffectView.getWidth() > 0 && mBgEffectView.getHeight() > 0) {
+                    if (!mBgEffectController.isTypeConfigured()) {
+                        mBgEffectController.prepareStaticFrame(context.getApplicationContext(), mBgEffectView, actionBar);
                     }
                     mBgEffectController.start();
-                    mBgEffectController.setType(context.getApplicationContext(), mBgEffectView, actionBar);
+                    return;
+                }
+                postIfViewAlive(mBgEffectView, () -> {
+                    if (!mTabVisible) {
+                        return;
+                    }
+                    Context safeCtx = getSafeContext();
+                    ActionBar ab = getAppCompatActionBar();
+                    if (safeCtx == null || ab == null || mBgEffectController == null) {
+                        return;
+                    }
+                    if (!mBgEffectController.isTypeConfigured()) {
+                        mBgEffectController.prepareStaticFrame(safeCtx.getApplicationContext(), mBgEffectView, ab);
+                    }
+                    mBgEffectController.start();
                 });
             }
         }
     }
 
+    private void pauseRuntimeShader() {
+        if (mBgEffectController != null) {
+            mBgEffectController.pause();
+        }
+    }
+
+    private void stopRuntimeShader() {
+        if (mBgEffectController != null) {
+            mBgEffectController.stop();
+        }
+    }
+
     private void checkNetwork() {
         Context context = getSafeContext();
-        if (context == null || executor.isShutdown()) {
+        ExecutorService worker = executor;
+        if (context == null || worker.isShutdown()) {
             return;
         }
         Context appContext = context.getApplicationContext();
-        executor.execute(() -> {
-            boolean connected = isNetworkConnected(appContext);
-            boolean internet = connected && isInternetAvailable();
+        try {
+            worker.execute(() -> {
+                boolean connected = isNetworkConnected(appContext);
+                boolean internet = connected && isInternetAvailable();
 
-            if (connected && internet) {
-                runOnUiThreadIfAlive(this::loadInfoFromNetwork);
-            }
-        });
+                if (connected && internet) {
+                    runOnUiThreadIfAlive(this::loadInfoFromNetwork);
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            // The view may have been destroyed while a network callback was arriving.
+        }
     }
 
     private void updateNetworkState(boolean state) {
@@ -535,6 +629,8 @@ public class AboutSettingsFragment extends BasePreferenceFragment
                 connectivityManager.unregisterNetworkCallback(networkCallback);
             } catch (Exception ignored) {}
         }
+        networkCallback = null;
+        connectivityManager = null;
     }
 
     private void checkNetworkDebounced() {
@@ -546,11 +642,25 @@ public class AboutSettingsFragment extends BasePreferenceFragment
 
     @Override
     public void onDestroyView() {
+        mNetworkInitialized = false;
+        userInfoUpdated = false;
+        lastNetworkCheck = 0;
+        mCards.clear();
+        stopRuntimeShader();
         super.onDestroyView();
         mHandler.removeCallbacksAndMessages(null);
         if (mRootView != null) {
             unregisterCoordinateScrollView(mRootView);
         }
+        if (mBgEffectView != null) {
+            ViewParent parent = mBgEffectView.getParent();
+            if (parent instanceof ViewGroup viewGroup) {
+                viewGroup.removeView(mBgEffectView);
+            }
+        }
+        mBgEffectView = null;
+        mBgEffectController = null;
+        mContentView = null;
         mRootView = null;
         unregisterNetworkCallback();
         executor.shutdownNow();
