@@ -145,10 +145,9 @@ object MobileTypeSingle2Hook : BaseHook() {
                         }
                         return@afterHookMethod
                     }
-                    val getBoolean2 = method?.invoke(null, it.args[0], textView)?.let {
-                        textView.setTextColor(num)
-                    } as Boolean
+                    val getBoolean2 = (method?.invoke(null, it.args[0], textView) as? Boolean) == true
                     if (getBoolean2) {
+                        textView.setTextColor(num)
                         get0 = 0.0f
                     }
                     if (get0 > 0.0f) {

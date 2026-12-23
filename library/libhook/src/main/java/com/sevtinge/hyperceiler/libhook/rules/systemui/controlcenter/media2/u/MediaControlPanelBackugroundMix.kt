@@ -206,8 +206,8 @@ class MediaControlPanelBackgroundMix : BaseHook() {
                             if (lockScreenStatus == null || darkModeStatus == null || lockScreenStatus != isInLockScreen || darkModeStatus != isDarkMode) {                                lockScreenStatus = isInLockScreen
                                 darkModeStatus = isDarkMode
                                 (it.thisObject as ImageView).apply {
-                                    getNotificationElementBlendColors(context, getState == 1,
-                                        isDarkMode()
+                                    getNotificationElementBlendColors(context, isInLockScreen,
+                                        isDarkMode
                                     )?.let { iArr ->
                                         setMiBackgroundBlendColors(iArr, 1f)
                                     }
@@ -257,12 +257,12 @@ class MediaControlPanelBackgroundMix : BaseHook() {
                 name("setBackground")
             }
                 ?.createBeforeHook {
+                    if (it.args[0] == null) return@createBeforeHook
                     val context = EzXposed.appContext
                     val isBackgroundBlurOpened =
                         callStaticMethod(notificationUtil, "isBackgroundBlurOpened", context) as Boolean
                     if (!isBackgroundBlurOpened) return@createBeforeHook
-                    (it.thisObject as ImageView).background = null
-                    it.result = null
+                    it.args[0] = null
                 }
         }.onFailure { t ->
             XposedLog.e(TAG, lpparam.packageName, t)

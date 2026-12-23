@@ -62,15 +62,18 @@ import com.sevtinge.hyperceiler.libhook.rules.systemframework.others.CleanOpenMe
 import com.sevtinge.hyperceiler.libhook.rules.systemframework.others.CleanProcessTextMenu;
 import com.sevtinge.hyperceiler.libhook.rules.systemframework.others.CleanShareMenu;
 import com.sevtinge.hyperceiler.libhook.rules.systemframework.others.ClipboardWhitelist;
+import com.sevtinge.hyperceiler.libhook.rules.systemframework.others.ConservativeMilletFramework;
 import com.sevtinge.hyperceiler.libhook.rules.systemframework.others.DeleteOnPostNotification;
 import com.sevtinge.hyperceiler.libhook.rules.systemframework.others.DisableAutoStartRestriction;
 import com.sevtinge.hyperceiler.libhook.rules.systemframework.others.DisableCleaner;
 import com.sevtinge.hyperceiler.libhook.rules.systemframework.others.DisableGestureMonitor;
 import com.sevtinge.hyperceiler.libhook.rules.systemframework.others.DisableMiuiLite;
+import com.sevtinge.hyperceiler.libhook.rules.systemframework.others.DisableMiuiWatermark;
 import com.sevtinge.hyperceiler.libhook.rules.systemframework.others.DisablePinVerifyPer72h;
 import com.sevtinge.hyperceiler.libhook.rules.systemframework.others.DisableThermal;
 import com.sevtinge.hyperceiler.libhook.rules.systemframework.others.DisableVerifyCanBeDisabled;
 import com.sevtinge.hyperceiler.libhook.rules.systemframework.others.EffectBinderProxy;
+import com.sevtinge.hyperceiler.libhook.rules.systemframework.others.GMSDozeFixFramework;
 import com.sevtinge.hyperceiler.libhook.rules.systemframework.others.HookEntry;
 import com.sevtinge.hyperceiler.libhook.rules.systemframework.others.LinkTurboToast;
 import com.sevtinge.hyperceiler.libhook.rules.systemframework.others.NoAccessDeviceLogsRequest;
@@ -95,7 +98,7 @@ public class SystemFrameworkV extends BaseLoad {
     public void onPackageLoaded() {
         initHook(new ModulePackageTrust(), PrefsBridge.getBoolean("home_gesture_enable"));
         initHook(new GlobalActionBootstrap(), PrefsBridge.getBoolean("home_gesture_enable"));
-        // initHook(new DisableMiuiWatermark(), PrefsBridge.getBoolean("system_framework_disable_miui_watermark"));
+        initHook(new DisableMiuiWatermark(), PrefsBridge.getBoolean("system_framework_disable_miui_watermark"));
 
         // 核心破解
         initHook(BypassSignCheckForT.INSTANCE,
@@ -168,6 +171,8 @@ public class SystemFrameworkV extends BaseLoad {
         initHook(new UseAndroidPackageInstaller(), PrefsBridge.getBoolean("system_framework_use_android_package_installer"));
         initHook(new QuickScreenshot(), PrefsBridge.getBoolean("system_framework_quick_screenshot"));
         initHook(new LinkTurboToast(), PrefsBridge.getBoolean("system_framework_disable_link_turbo_toast"));
+        initHook(ConservativeMilletFramework.INSTANCE, PrefsBridge.getBoolean("powerkeeper_conservative_millet"));
+        initHook(GMSDozeFixFramework.INSTANCE, PrefsBridge.getBoolean("powerkeeper_gms_doze_fix"));
 
         if (PrefsBridge.getBoolean("misound_bluetooth")) {
             initHook(new EffectBinderProxy());

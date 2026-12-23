@@ -353,8 +353,8 @@ object MediaViewLayout : BaseHook() {
         }
         if (headerMargin != 21.0f) {
             val headerMarginTop = dp2px(headerMargin)
-            setMargin.invoke(constraintSet, headerTitle, ConstraintSet.TOP, dp2px(headerMarginTop))
-            setGoneMargin.invoke(constraintSet, headerTitle, ConstraintSet.TOP, dp2px(headerMarginTop))
+            setMargin.invoke(constraintSet, headerTitle, ConstraintSet.TOP, headerMarginTop)
+            setGoneMargin.invoke(constraintSet, headerTitle, ConstraintSet.TOP, headerMarginTop)
         }
         if (headerPadding != 2.0f) {
             setMargin.invoke(constraintSet, headerArtist, ConstraintSet.TOP, dp2px(headerPadding))
