@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_gesture_back_haptic">Back gesture haptic feedback</string>
+    <string name="home_gesture_back_haptic_default_tips">Perform haptic feedback on the start of swipes</string>
+    <string name="home_gesture_back_haptic_enhanced">Enhanced</string>
+    <string name="home_gesture_back_haptic_enhanced_tips">Perform haptic feedback on the start and release of swipes</string>
+    <string name="home_gesture_back_haptic_disabled">Disabled</string>
+</resources>

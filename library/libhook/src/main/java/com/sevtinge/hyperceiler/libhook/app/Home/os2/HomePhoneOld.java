@@ -51,6 +51,7 @@ import com.sevtinge.hyperceiler.libhook.rules.home.folder.FolderShade;
 import com.sevtinge.hyperceiler.libhook.rules.home.folder.FolderVerticalSpacing;
 import com.sevtinge.hyperceiler.libhook.rules.home.folder.SmallFolderIconBlur;
 import com.sevtinge.hyperceiler.libhook.rules.home.folder.UnlockBlurSupported;
+import com.sevtinge.hyperceiler.libhook.rules.home.gesture.BackGestureHaptic;
 import com.sevtinge.hyperceiler.libhook.rules.home.gesture.CornerSlide;
 import com.sevtinge.hyperceiler.libhook.rules.home.gesture.DoubleTap;
 import com.sevtinge.hyperceiler.libhook.rules.home.gesture.GestureLine;
@@ -83,6 +84,7 @@ import com.sevtinge.hyperceiler.libhook.rules.home.recent.BackgroundBlur;
 import com.sevtinge.hyperceiler.libhook.rules.home.recent.CardTextColor;
 import com.sevtinge.hyperceiler.libhook.rules.home.recent.CardTextSize;
 import com.sevtinge.hyperceiler.libhook.rules.home.recent.FreeformCardBackgroundColor;
+import com.sevtinge.hyperceiler.libhook.rules.home.recent.GuidedAccessHome;
 import com.sevtinge.hyperceiler.libhook.rules.home.recent.HideFreeform;
 import com.sevtinge.hyperceiler.libhook.rules.home.recent.HideRecentCard;
 import com.sevtinge.hyperceiler.libhook.rules.home.recent.HideStatusBarWhenEnterRecent;
@@ -137,6 +139,7 @@ public class HomePhoneOld extends BaseLoad {
         // 手势
         initHook(new QuickBack(), PrefsBridge.getBoolean("home_navigation_quick_back"));
         initHook(new PredictiveBackProgress(), PrefsBridge.getBoolean("home_navigation_predictive_progress"));
+        initHook(new BackGestureHaptic(), PrefsBridge.getStringAsInt("home_gesture_back_haptic", 0) != 0);
         initHook(new CornerSlide(), gesturesEnabled && hasCornerGestureAction);
         initHook(new DoubleTap(), gesturesEnabled && PrefsBridge.getInt("home_gesture_double_tap_action", 0) > 0);
         // Keep the listener alive so selecting the first swipe action can take effect immediately.
@@ -247,6 +250,10 @@ public class HomePhoneOld extends BaseLoad {
 
         // 其他
         initHook(new LockApp(), PrefsBridge.getBoolean("system_framework_guided_access"));
+        initHook(new GuidedAccessHome(),
+            PrefsBridge.getBoolean("system_framework_guided_access")
+                && (PrefsBridge.getBoolean("system_framework_guided_access_status")
+                    || PrefsBridge.getBoolean("system_framework_guided_access_block_dialog")));
         initHook(new HomeMode(), PrefsBridge.getStringAsInt("home_other_home_mode", 0) > 0);
         initHook(new InfiniteScroll(), PrefsBridge.getBoolean("home_other_infinite_scroll"));
         initHook(new FreeformShortcutMenu(), (PrefsBridge.getBoolean("home_other_freeform_shortcut_menu") || (PrefsBridge.getBoolean("home_other_tasks_shortcut_menu"))));
