@@ -53,12 +53,12 @@ public class ViewWifiPasswordHook extends BaseHook {
                 button.setText(modRes.getString(titleId));
             }
         });
-        final String[] wifiSharedKey = new String[1];
-        final String[] passwordTitle = new String[1];
+        final ThreadLocal<String> wifiSharedKey = new ThreadLocal<>();
+        final ThreadLocal<String> passwordTitle = new ThreadLocal<>();
         findAndHookMethod("miuix.appcompat.app.AlertDialog$Builder", "setTitle", int.class, new IMethodHook() {
             @Override
             public void before(HookParam param) {
-                if (wifiSharedKey[0] != null) {
+                if (wifiSharedKey.get() != null) {
                     param.getArgs()[0] = dlgTitleId;
                 }
             }
@@ -67,9 +67,11 @@ public class ViewWifiPasswordHook extends BaseHook {
         findAndHookMethod("miuix.appcompat.app.AlertDialog$Builder", "setMessage", CharSequence.class, new IMethodHook() {
             @Override
             public void before(HookParam param) {
-                if (wifiSharedKey[0] != null) {
+                String sharedKey = wifiSharedKey.get();
+                if (sharedKey != null) {
                     CharSequence str = (CharSequence) param.getArgs()[0];
-                    str = str + "\n" + passwordTitle[0] + ": " + wifiSharedKey[0];
+                    String label = passwordTitle.get();
+                    str = str + "\n" + (label != null ? label : "") + ": " + sharedKey;
                     param.getArgs()[0] = str;
                 }
             }
@@ -77,34 +79,36 @@ public class ViewWifiPasswordHook extends BaseHook {
         hookAllMethods("miuix.appcompat.app.AlertDialog", "onCreate", new IMethodHook() {
             @Override
             public void after(HookParam param) {
-                if (wifiSharedKey[0] != null) {
+                if (wifiSharedKey.get() != null) {
                     TextView messageView = (TextView) callMethod(param.getThisObject(), "getMessageView");
-                    messageView.setTextIsSelectable(true);
+                    if (messageView != null) {
+                        messageView.setTextIsSelectable(true);
+                    }
                 }
             }
         });
         hookAllMethods("com.android.settings.wifi.MiuiSavedAccessPointsWifiSettings", "showDeleteDialog", new IMethodHook() {
             @Override
             public void before(HookParam param) {
+                wifiSharedKey.remove();
+                passwordTitle.remove();
                 Object wifiEntry = param.getArgs()[0];
+                if (wifiEntry == null) return;
                 boolean canShare = (boolean) callMethod(wifiEntry, "canShare");
                 if (canShare) {
-                    if (passwordTitle[0] == null) {
-                        Resources modRes = getModuleRes((Context) callMethod(param.getThisObject(), "getContext"));
-                        passwordTitle[0] = modRes.getString(R.string.system_settings_wifi_password_label);
-                    }
+                    Resources modRes = getModuleRes((Context) callMethod(param.getThisObject(), "getContext"));
                     String sharedKey = getSharedKey(param, wifiEntry);
-                    wifiSharedKey[0] = sharedKey;
+                    if (sharedKey != null) {
+                        passwordTitle.set(modRes.getString(R.string.system_settings_wifi_password_label));
+                        wifiSharedKey.set(sharedKey);
+                    }
                 }
             }
 
             @Override
             public void after(HookParam param) {
-                Object wifiEntry = param.getArgs()[0];
-                boolean canShare = (boolean) callMethod(wifiEntry, "canShare");
-                if (canShare) {
-                    wifiSharedKey[0] = null;
-                }
+                wifiSharedKey.remove();
+                passwordTitle.remove();
             }
         });
     }

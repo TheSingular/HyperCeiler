@@ -23,6 +23,9 @@ import com.sevtinge.hyperceiler.libhook.base.BaseHook;
 public class InternationalBuild extends BaseHook {
     @Override
     public void init() {
-        com.sevtinge.hyperceiler.libhook.base.BaseHook.setStaticBooleanField(findClassIfExists("miui.os.Build"), "IS_INTERNATIONAL_BUILD", true);
+        Class<?> miuiBuildClass = findClassIfExists("miui.os.Build");
+        if (miuiBuildClass != null && findFieldIfExists(miuiBuildClass, "IS_INTERNATIONAL_BUILD") != null) {
+            setStaticBooleanField(miuiBuildClass, "IS_INTERNATIONAL_BUILD", true);
+        }
     }
 }

@@ -36,39 +36,55 @@ public class MiuiAppNoOverScroll extends BaseHook {
         Class<?> mRemixRvCls = findClassIfExists("androidx.recyclerview.widget.RemixRecyclerView");
 
         try {
-            IMethodHook hookParam = new IMethodHook() {
-                @Override
-                public void before(HookParam param) {
-                    com.sevtinge.hyperceiler.libhook.base.BaseHook.setBooleanField(param.getThisObject(), "mSpringBackEnable", false);
-                    param.getArgs()[0] = false;
-                }
-            };
-
             if (mSpringBackCls != null) {
+                boolean hasSpringBackField = findFieldIfExists(mSpringBackCls, "mSpringBackEnable") != null;
+                if (hasSpringBackField) {
+                    hookAllConstructors(mSpringBackCls, new IMethodHook() {
+                        @Override
+                        public void after(HookParam param) {
+                            setBooleanField(param.getThisObject(), "mSpringBackEnable", false);
+                        }
+                    });
+                }
 
-                hookAllConstructors(mSpringBackCls, new IMethodHook() {
-                    @Override
-                    public void after(HookParam param) {
-                        com.sevtinge.hyperceiler.libhook.base.BaseHook.setBooleanField(param.getThisObject(), "mSpringBackEnable", false);
-                    }
-                });
-
-                findAndHookMethod(mSpringBackCls, "setSpringBackEnable", boolean.class, hookParam);
+                if (findMethodExactIfExists(mSpringBackCls, "setSpringBackEnable", boolean.class) != null) {
+                    findAndHookMethod(mSpringBackCls, "setSpringBackEnable", boolean.class, new IMethodHook() {
+                        @Override
+                        public void before(HookParam param) {
+                            if (hasSpringBackField) {
+                                setBooleanField(param.getThisObject(), "mSpringBackEnable", false);
+                            }
+                            param.getArgs()[0] = false;
+                        }
+                    });
+                }
             }
 
-
             if (mRemixRvCls != null) {
+                boolean hasRemixSpringBackField = findFieldIfExists(mRemixRvCls, "mSpringBackEnable") != null;
                 hookAllConstructors(mRemixRvCls, new IMethodHook() {
                     @Override
                     public void after(HookParam param) {
                         ((View) param.getThisObject()).setOverScrollMode(View.OVER_SCROLL_NEVER);
-                        com.sevtinge.hyperceiler.libhook.base.BaseHook.setBooleanField(param.getThisObject(), "mSpringBackEnable", false);
+                        if (hasRemixSpringBackField) {
+                            setBooleanField(param.getThisObject(), "mSpringBackEnable", false);
+                        }
                     }
                 });
-                findAndHookMethod(mRemixRvCls, "setSpringEnabled", boolean.class, hookParam);
+                if (findMethodExactIfExists(mRemixRvCls, "setSpringEnabled", boolean.class) != null) {
+                    findAndHookMethod(mRemixRvCls, "setSpringEnabled", boolean.class, new IMethodHook() {
+                        @Override
+                        public void before(HookParam param) {
+                            if (hasRemixSpringBackField) {
+                                setBooleanField(param.getThisObject(), "mSpringBackEnable", false);
+                            }
+                            param.getArgs()[0] = false;
+                        }
+                    });
+                }
             }
-        } catch (Exception e) {
-            XposedLog.e(TAG, "TAG" + getPackageName(), e);
+        } catch (Throwable e) {
+            XposedLog.e(TAG, getPackageName(), "MiuiAppNoOverScroll init failed", e);
         }
     }
 }

@@ -20,11 +20,14 @@ package com.sevtinge.hyperceiler.libhook.rules.systemframework.volume;
 
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge;
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
-import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
+
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
+import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
 public class VolumeSteps extends BaseHook {
+    private static final AtomicBoolean sScaled = new AtomicBoolean(false);
 
     Class<?> mAudioService;
 
@@ -36,12 +39,14 @@ public class VolumeSteps extends BaseHook {
         findAndHookMethod(mAudioService, "createStreamStates", new IMethodHook() {
             @Override
             public void before(HookParam param) {
-
-                int[] maxStreamVolume = (int[]) getStaticObjectField(mAudioService, "MAX_STREAM_VOLUME");
                 int mult = PrefsBridge.getInt("system_framework_volume_steps", 0);
                 if (mult <= 0) return;
-                for (int i = 0; i < maxStreamVolume.length; i++)
+                int[] maxStreamVolume = (int[]) getStaticObjectField(mAudioService, "MAX_STREAM_VOLUME");
+                if (maxStreamVolume == null) return;
+                if (!sScaled.compareAndSet(false, true)) return;
+                for (int i = 0; i < maxStreamVolume.length; i++) {
                     maxStreamVolume[i] = Math.round(maxStreamVolume[i] * mult / 100.0f);
+                }
                 setStaticObjectField(mAudioService, "MAX_STREAM_VOLUME", maxStreamVolume);
             }
         });

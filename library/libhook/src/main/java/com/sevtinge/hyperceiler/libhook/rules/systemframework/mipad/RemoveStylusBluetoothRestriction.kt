@@ -31,11 +31,14 @@ object RemoveStylusBluetoothRestriction : BaseHook() {
                 setTouchModeStylusEnable()
             }
         }
-        clazzMiuiStylusDeviceListener.declaredMethods.toList().createHooks {
-            replace {
-                setTouchModeStylusEnable()
+        clazzMiuiStylusDeviceListener.declaredMethods
+            .filter { it.returnType == Void.TYPE }
+            .createHooks {
+                replace {
+                    setTouchModeStylusEnable()
+                    null
+                }
             }
-        }
     }
 
     private fun setTouchModeStylusEnable() {

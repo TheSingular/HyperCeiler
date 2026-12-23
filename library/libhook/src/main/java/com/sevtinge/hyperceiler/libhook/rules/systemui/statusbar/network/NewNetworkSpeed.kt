@@ -96,7 +96,7 @@ object NewNetworkSpeed : BaseHook() {
     @RequiresPermission(Manifest.permission.ACCESS_NETWORK_STATE)
     override fun init() {
         runCatching {
-            nscCls!!.findMethod { name("updateText"); paramCount(1) }.createBeforeHook {
+            nscCls?.findMethod { name("updateText"); paramCount(1) }?.createBeforeHook {
                 // 获取该方法中的 Context
                 val mContext = it.thisObject.getObjectField("mContext") as Context
 
@@ -249,7 +249,12 @@ object NewNetworkSpeed : BaseHook() {
         val network = connectivityManager.activeNetwork
         val capabilities = network?.let { connectivityManager.getNetworkCapabilities(it) }
         val isConnected = capabilities?.run {
-            hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+            hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                || hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+                || hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+                || hasTransport(NetworkCapabilities.TRANSPORT_USB)
+                || hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH)
+                || hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
         } ?: false
 
         if (!isConnected) {
@@ -258,7 +263,8 @@ object NewNetworkSpeed : BaseHook() {
                 txSpeed = 0L
                 rxSpeed = 0L
             }
-            // 不改变 measureTimeNanos 或 bytesTotal，让恢复连接后第一帧跳过速度计算（避免巨大速度）
+            // 重置测点，让恢复连接后第一帧重新初始化基线字节数并跳过速度计算（避免巨大速度）
+            measureTimeNanos = 0L
             return
         }
 
@@ -280,8 +286,7 @@ object NewNetworkSpeed : BaseHook() {
 
         // 限制极短的时间间隔, 150ms 可以避免连续 UI 回调带来的抖动与高开销
         if (interval < 150_000_000L) {
-            // 仅更新时间测点，不计算速度
-            measureTimeNanos = nowNanos
+            // 保持上次测点与基线字节数不变，复用上次速度，避免缩短分母或饿死更新
             return
         }
         // 限制过长的时间间隔，避免异常情况导致的巨大速度

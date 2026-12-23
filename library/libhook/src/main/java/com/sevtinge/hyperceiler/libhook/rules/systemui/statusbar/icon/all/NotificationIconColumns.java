@@ -18,22 +18,13 @@
  */
 package com.sevtinge.hyperceiler.libhook.rules.systemui.statusbar.icon.all;
 
-import android.content.Context;
-import android.database.ContentObserver;
-import android.net.Uri;
-import android.os.Handler;
-import android.provider.Settings;
-
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge;
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
-import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
+import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
 public class NotificationIconColumns extends BaseHook {
-
-    private Context mContext;
-    private int mCurrentUserId;
 
     @Override
     public void init() {
@@ -42,25 +33,6 @@ public class NotificationIconColumns extends BaseHook {
     }
 
     private void initHooks(int maxIconsNum) {
-        String observerClass = "com.android.systemui.statusbar.policy.NotificationIconObserver";
-
-        hookAllConstructors(observerClass, new IMethodHook() {
-            @Override
-            public void after(HookParam param) {
-                mContext = (Context) getObjectField(param.getThisObject(), "mContext");
-                mCurrentUserId = (int) getObjectField(param.getThisObject(), "mCurrentUserId");
-                registerObserver(mContext);
-            }
-        });
-
-        findAndHookMethod(observerClass + "$1", "onUserChanged", int.class, Context.class, new IMethodHook() {
-            @Override
-            public void before(HookParam param) {
-                mCurrentUserId = (int) param.getArgs()[0];
-                updateSettingsState();
-            }
-        });
-
         IMethodHook setMaxIconsHook = new IMethodHook() {
             @Override
             public void before(HookParam param) {
@@ -71,32 +43,5 @@ public class NotificationIconColumns extends BaseHook {
         String containerClass = "com.android.systemui.statusbar.phone.NotificationIconContainer";
         findAndHookMethod(containerClass, "calculateIconXTranslations", setMaxIconsHook);
         findAndHookMethod(containerClass, "onMeasure", int.class, int.class, setMaxIconsHook);
-    }
-
-    private void registerObserver(Context context) {
-        ContentObserver observer = new ContentObserver(new Handler(context.getMainLooper())) {
-            @Override
-            public void onChange(boolean selfChange, Uri uri) {
-                updateSettingsState();
-            }
-        };
-
-        context.getContentResolver().registerContentObserver(
-            Settings.System.getUriFor("status_bar_show_notification_icon"),
-            false, observer
-        );
-        updateSettingsState();
-    }
-
-    private void updateSettingsState() {
-        getSettingsInt(mContext, mCurrentUserId);
-    }
-
-    private void getSettingsInt(Context context, int userId) {
-        try {
-            callStaticMethod(Settings.System.class, "getIntForUser",
-                context.getContentResolver(), "status_bar_show_notification_icon", 1, userId);
-        } catch (Throwable ignored) {
-        }
     }
 }

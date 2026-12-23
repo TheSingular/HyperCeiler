@@ -290,7 +290,7 @@ object CustomBackground : BaseHook() {
             if (wallpaperColors != null) {
                 val tempColorScheme = try {
                     conColorScheme3.newInstance(wallpaperColors, true, enumStyleContent)
-                } catch (_: IllegalArgumentException) {
+                } catch (_: Exception) {
                     conColorScheme2.newInstance(wallpaperColors, enumStyleContent)
                 }
                 mutableColorScheme = tempColorScheme
@@ -302,10 +302,11 @@ object CustomBackground : BaseHook() {
                 isArtworkBound = false
                 try {
                     val icon = context.packageManager.getApplicationIcon(pkgName)
+                    val iconWallpaperColors = WallpaperColors.fromDrawable(icon)
                     val tempColorScheme = try {
-                        conColorScheme3.newInstance(WallpaperColors.fromDrawable(icon), true, enumStyleContent)
-                    } catch (_: IllegalArgumentException) {
-                        conColorScheme2.newInstance(wallpaperColors, enumStyleContent)
+                        conColorScheme3.newInstance(iconWallpaperColors, true, enumStyleContent)
+                    } catch (_: Exception) {
+                        conColorScheme2.newInstance(iconWallpaperColors, enumStyleContent)
                     }
                     mutableColorScheme = tempColorScheme ?: throw Exception()
                 } catch (_: Exception) {

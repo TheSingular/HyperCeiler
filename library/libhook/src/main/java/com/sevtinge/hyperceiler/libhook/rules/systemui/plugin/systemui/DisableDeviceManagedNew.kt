@@ -22,7 +22,7 @@ import android.app.admin.DevicePolicyManager
 import io.github.lingqiqi5211.ezhooktool.core.findMethod
 import io.github.lingqiqi5211.ezhooktool.core.java.Constructors
 import io.github.lingqiqi5211.ezhooktool.core.loadClass
-import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createBeforeHook
+import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createAfterHook
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createHook
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.setObjectField
 
@@ -35,7 +35,7 @@ object DisableDeviceManagedNew {
 
         Constructors.find(securityController)
             .filterByParamCount(5)
-            .first().createBeforeHook {
+            .first().createAfterHook {
                 it.thisObject.setObjectField("hasCACerts", null)
             }
 

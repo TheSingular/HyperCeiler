@@ -32,8 +32,17 @@ public class DisableMiuiLite extends BaseHook {
                 param.setResult(false);
             }
         });
-        setStaticBooleanField(findClassIfExists("miui.util.DeviceLevel"), "IS_MIUI_GO_VERSION", false);
-        setStaticBooleanField(findClassIfExists("miui.util.DeviceLevel"), "IS_MIUI_LITE_VERSION", false);
-        setStaticBooleanField(findClassIfExists("miui.util.DeviceLevel"), "IS_MIUI_MIDDLE_VERSION", false);
+        Class<?> deviceLevelClass = findClassIfExists("miui.util.DeviceLevel");
+        if (deviceLevelClass != null) {
+            if (findFieldIfExists(deviceLevelClass, "IS_MIUI_GO_VERSION") != null) {
+                setStaticBooleanField(deviceLevelClass, "IS_MIUI_GO_VERSION", false);
+            }
+            if (findFieldIfExists(deviceLevelClass, "IS_MIUI_LITE_VERSION") != null) {
+                setStaticBooleanField(deviceLevelClass, "IS_MIUI_LITE_VERSION", false);
+            }
+            if (findFieldIfExists(deviceLevelClass, "IS_MIUI_MIDDLE_VERSION") != null) {
+                setStaticBooleanField(deviceLevelClass, "IS_MIUI_MIDDLE_VERSION", false);
+            }
+        }
     }
 }

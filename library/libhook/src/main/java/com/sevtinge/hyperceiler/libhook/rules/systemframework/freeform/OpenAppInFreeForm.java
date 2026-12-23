@@ -48,63 +48,61 @@ public class OpenAppInFreeForm extends BaseHook {
             mActivityTaskManagerService = findClassIfExists("com.android.server.wm.ActivityTaskManagerService");
 
 
-            findAndHookMethod(mActivityTaskManagerService, "onSystemReady", new IMethodHook() {
-                @Override
-                public void after(HookParam param) {
-                    Context mContext = (Context) com.sevtinge.hyperceiler.libhook.base.BaseHook.getObjectField(param.getThisObject(), "mContext");
-                    IntentFilter intentFilter = new IntentFilter();
-                    intentFilter.addAction(ACTION_PREFIX + "SetFreeFormPackage");
-                    BroadcastReceiver mReceiver = new BroadcastReceiver() {
-                        @Override
-                        public void onReceive(Context context, Intent intent) {
-                            String action = intent.getAction();
-                            if (action == null) return;
+            if (mActivityTaskManagerService != null) {
+                findAndHookMethod(mActivityTaskManagerService, "onSystemReady", new IMethodHook() {
+                    @Override
+                    public void after(HookParam param) {
+                        Context mContext = (Context) com.sevtinge.hyperceiler.libhook.base.BaseHook.getObjectField(param.getThisObject(), "mContext");
+                        IntentFilter intentFilter = new IntentFilter();
+                        intentFilter.addAction(ACTION_PREFIX + "SetFreeFormPackage");
+                        BroadcastReceiver mReceiver = new BroadcastReceiver() {
+                            @Override
+                            public void onReceive(Context context, Intent intent) {
+                                String action = intent.getAction();
+                                if (action == null) return;
 
-                            if (action.equals(ACTION_PREFIX + "SetFreeFormPackage")) {
-                                String pkg = intent.getStringExtra("package");
-                                com.sevtinge.hyperceiler.libhook.base.BaseHook.setAdditionalInstanceField(MiuiFreeFormManager.class, "nextFreeformPackage", pkg);
+                                if (action.equals(ACTION_PREFIX + "SetFreeFormPackage")) {
+                                    String pkg = intent.getStringExtra("package");
+                                    com.sevtinge.hyperceiler.libhook.base.BaseHook.setAdditionalInstanceField(MiuiFreeFormManager.class, "nextFreeformPackage", pkg);
+                                }
+                            }
+                        };
+                        ContextCompat.registerReceiver(mContext, mReceiver, intentFilter, ContextCompat.RECEIVER_NOT_EXPORTED);
+                    }
+                });
+            }
+
+            if (mActivityStarter != null) {
+                hookAllMethods(mActivityStarter, "executeRequest", new IMethodHook() {
+                    @Override
+                    public void before(HookParam param) {
+                        Object request = param.getArgs()[0];
+                        Intent intent = (Intent) com.sevtinge.hyperceiler.libhook.base.BaseHook.getObjectField(request, "intent");
+                        Object safeOptions = com.sevtinge.hyperceiler.libhook.base.BaseHook.getObjectField(request, "activityOptions");
+                        if (safeOptions != null) {
+                            ActivityOptions ao = (ActivityOptions) com.sevtinge.hyperceiler.libhook.base.BaseHook.getObjectField(safeOptions, "mOriginalOptions");
+                            if (ao != null && com.sevtinge.hyperceiler.libhook.base.BaseHook.getIntField(ao, "mLaunchWindowingMode") == 5) {
+                                return;
                             }
                         }
-                    };
-                    ContextCompat.registerReceiver(mContext, mReceiver, intentFilter, ContextCompat.RECEIVER_NOT_EXPORTED);
-                }
-            });
+                        String callingPackage = (String) com.sevtinge.hyperceiler.libhook.base.BaseHook.getObjectField(request, "callingPackage");
+                        boolean openInFw = shouldOpenInFreeForm(intent, callingPackage);
 
-            hookAllMethods(mActivityStarter, "executeRequest", new IMethodHook() {
-                @Override
-                public void before(HookParam param) {
-                    Object request = param.getArgs()[0];
-                    Intent intent = (Intent) com.sevtinge.hyperceiler.libhook.base.BaseHook.getObjectField(request, "intent");
-                    Object safeOptions = com.sevtinge.hyperceiler.libhook.base.BaseHook.getObjectField(request, "activityOptions");
-                    if (safeOptions != null) {
-                        ActivityOptions ao = (ActivityOptions) com.sevtinge.hyperceiler.libhook.base.BaseHook.getObjectField(safeOptions, "mOriginalOptions");
-                        if (ao != null && com.sevtinge.hyperceiler.libhook.base.BaseHook.getIntField(ao, "mLaunchWindowingMode") == 5) {
-                            return;
+                        if (openInFw) {
+                            Class<?> multiWindowUtils = findClassIfExists("android.util.MiuiMultiWindowUtils");
+                            if (multiWindowUtils != null) {
+                                Context mContext = (Context) com.sevtinge.hyperceiler.libhook.base.BaseHook.getObjectField(com.sevtinge.hyperceiler.libhook.base.BaseHook.getObjectField(param.getThisObject(), "mService"), "mContext");
+                                ActivityOptions options = (ActivityOptions) com.sevtinge.hyperceiler.libhook.base.BaseHook.callStaticMethod(
+                                    multiWindowUtils,
+                                    "getActivityOptions", mContext, intent.getComponent().getPackageName(), true, false);
+                                if (options != null) {
+                                    com.sevtinge.hyperceiler.libhook.base.BaseHook.callMethod(param.getThisObject(), "setActivityOptions", options.toBundle());
+                                }
+                            }
                         }
                     }
-                    String callingPackage = (String) com.sevtinge.hyperceiler.libhook.base.BaseHook.getObjectField(request, "callingPackage");
-                    boolean openInFw = shouldOpenInFreeForm(intent, callingPackage);
-
-//                Bundle ao = safeOptions != null ? (Bundle) com.sevtinge.hyperceiler.libhook.base.BaseHook.callMethod(safeOptions, "getActivityOptionsBundle") : null;
-//                String reason = (String) com.sevtinge.hyperceiler.libhook.base.BaseHook.getObjectField(request, "reason");
-//                Helpers.log("startAct: " + callingPackage
-//                    + " reason| " + reason
-//                    + " intent| " + intent
-//                    + " openInFw| " + openInFw
-//                    + " activityOptions| " + Helpers.stringifyBundle(ao)
-//                    + " intentExtra| " + Helpers.stringifyBundle(intent.getExtras())
-//                );
-
-                    if (openInFw) {
-                        Context mContext = (Context) com.sevtinge.hyperceiler.libhook.base.BaseHook.getObjectField(com.sevtinge.hyperceiler.libhook.base.BaseHook.getObjectField(param.getThisObject(), "mService"), "mContext");
-                        // ActivityOptions options = MiuiMultiWindowUtils.getActivityOptions(mContext, intent.getComponent().getPackageName(), true, false);
-                        ActivityOptions options = (ActivityOptions) com.sevtinge.hyperceiler.libhook.base.BaseHook.callStaticMethod(
-                            findClassIfExists("android.util.MiuiMultiWindowUtils"),
-                            "getActivityOptions", mContext, intent.getComponent().getPackageName(), true, false);
-                        com.sevtinge.hyperceiler.libhook.base.BaseHook.callMethod(param.getThisObject(), "setActivityOptions", options.toBundle());
-                    }
-                }
-            });
+                });
+            }
         }
     }
 
