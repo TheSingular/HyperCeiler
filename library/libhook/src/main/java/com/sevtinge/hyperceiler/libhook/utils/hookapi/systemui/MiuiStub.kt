@@ -21,11 +21,14 @@ package com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui
 import android.content.Context
 import android.os.Handler
 import io.github.lingqiqi5211.ezhooktool.core.callMethod
+import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getObjectFieldAs
+import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getStaticObjectFieldAs
 import io.github.lingqiqi5211.ezhooktool.core.loadClass
 import io.github.lingqiqi5211.ezhooktool.core.java.Constructors
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createAfterHook
-import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getObjectFieldAs
-import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getStaticObjectFieldAs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import java.util.concurrent.Executor
 
 /**
@@ -37,7 +40,15 @@ object MiuiStub {
         loadClass("miui.stub.MiuiStub").getStaticObjectFieldAs<Any>("INSTANCE")
     }
 
-    lateinit var javaAdapter: JavaAdapter
+    private var systemJavaAdapter: JavaAdapter? = null
+
+    private val fallbackJavaAdapter by lazy {
+        val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+        JavaAdapter(scope)
+    }
+
+    val javaAdapter: JavaAdapter
+        get() = systemJavaAdapter ?: fallbackJavaAdapter
 
     val baseProvider by lazy {
         BaseProvider(INSTANCE.getObjectFieldAs("mBaseProvider"))
@@ -56,7 +67,7 @@ object MiuiStub {
         Constructors.find(loadClass("com.android.systemui.util.kotlin.JavaAdapter"))
             .first()
             .createAfterHook {
-                javaAdapter = JavaAdapter(it.thisObject)
+                systemJavaAdapter = JavaAdapter(it.thisObject)
             }
     }
 

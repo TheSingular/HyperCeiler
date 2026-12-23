@@ -34,6 +34,22 @@ object MobilePrefs {
         // 单独显示-加粗
         PrefsBridge.getBoolean("system_ui_statusbar_mobile_type_bold")
     }
+    val fontWeight by lazy {
+        // 单独显示-字重（100..1000），未设置时返回 -1 回退到旧的加粗开关
+        PrefsBridge.getInt("system_ui_statusbar_mobile_type_font_weight", -1)
+    }
+    val subscriptSize by lazy {
+        // 5GA 下标 A 大小（存储值 = 实际 dp × 2）
+        PrefsBridge.getInt("system_ui_statusbar_mobile_type_subscript_size", -1)
+    }
+    val subscriptDrop by lazy {
+        // 5GA 下标 A 下沉量（存储值 = 实际 dp × 2）
+        PrefsBridge.getInt("system_ui_statusbar_mobile_type_subscript_drop", -1)
+    }
+    val gaRightMargin by lazy {
+        // 5GA 专用右间距修正量（10 为中性点，实际 dp = (存储值 - 10) / 2）
+        PrefsBridge.getInt("system_ui_statusbar_mobile_type_ga_right_margin", 10)
+    }
     val fontSize by lazy {
         // 单独显示-字体大小
         PrefsBridge.getInt("system_ui_statusbar_mobile_type_font_size", 27)
@@ -64,6 +80,10 @@ object MobilePrefs {
     val isEnableDouble by lazy {
         // 双排信号
         PrefsBridge.getBoolean("system_ui_statusbar_network_icon_enable")
+    }
+    val signalShowMode by lazy {
+        // 信号显示逻辑
+        PrefsBridge.getStringAsInt("system_ui_status_bar_icon_mobile_network_signal_mode", 0)
     }
     val card1 by lazy {
         PrefsBridge.getBoolean("system_ui_status_bar_icon_mobile_network_hide_card_1")
