@@ -41,7 +41,8 @@ object AllowMoveAllWidgetToMinus : HomeBaseHookNew() {
                     }
                 }
         }.onFailure {
-            XposedLog.e(TAG, lpparam.packageName,  "init failed, ${it.message} callback OldHook Code")
+            XposedLog.e(TAG, lpparam.packageName, "init failed, ${it.message} callback OldHook Code")
+            initBase()
         }
     }
 

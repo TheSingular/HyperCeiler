@@ -18,11 +18,9 @@
  */
 package com.sevtinge.hyperceiler.libhook.rules.home.title;
 
-import static com.sevtinge.hyperceiler.libhook.base.BaseHook.findFieldIfExists;
-import static com.sevtinge.hyperceiler.libhook.base.BaseHook.setAdditionalInstanceField;
-
 import android.app.Activity;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
@@ -34,19 +32,21 @@ import com.sevtinge.hyperceiler.common.utils.prefs.PrefType;
 import com.sevtinge.hyperceiler.common.utils.prefs.PrefsChangeObserver;
 import com.sevtinge.hyperceiler.libhook.appbase.mihome.HomeBaseHookNew;
 import com.sevtinge.hyperceiler.libhook.appbase.mihome.Version;
-import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
+import java.lang.ref.WeakReference;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
+import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
 public class IconTitleCustomization extends HomeBaseHookNew {
 
     private static final String PREF_KEY = "prefs_key_home_title_title_icontitlecustomization";
     private static final String PREF_SET_KEY = "home_title_title_icontitlecustomization";
+    private static final String OBSERVER_FIELD = "hcIconTitleObserver";
     private static final Pattern TITLE_PATTERN = Pattern.compile(".*฿(.*)฿.*");
 
     private static final String[] LOADED_APPS_FIELDS = {
@@ -57,18 +57,22 @@ public class IconTitleCustomization extends HomeBaseHookNew {
 
     @Version(isPad = false, min = 600000000)
     private void initOS3Hook() {
-        hookLauncherOnCreate("com.miui.home.launcher.BaseLauncher");
+        hookLauncherLifecycle("com.miui.home.launcher.BaseLauncher");
         hookShortcutInfo();
     }
 
     @Override
     public void initBase() {
-        hookLauncherOnCreate("com.miui.home.launcher.Launcher");
+        hookLauncherLifecycle("com.miui.home.launcher.Launcher");
         hookShortcutInfo();
     }
 
-    private void hookLauncherOnCreate(String className) {
-        findAndHookMethod(className, "onCreate", Bundle.class,
+    private void hookLauncherLifecycle(String className) {
+        Class<?> launcherClass = findClassIfExists(className);
+        if (launcherClass == null) {
+            return;
+        }
+        findAndHookMethod(launcherClass, "onCreate", Bundle.class,
             new IMethodHook() {
                 @Override
                 public void after(HookParam param) {
@@ -76,22 +80,69 @@ public class IconTitleCustomization extends HomeBaseHookNew {
                     setupPrefsObserver(activity, param.getThisObject());
                 }
             });
+
+        if (findMethodExactIfExists(launcherClass, "onDestroy") != null) {
+            findAndHookMethod(launcherClass, "onDestroy",
+                new IMethodHook() {
+                    @Override
+                    public void before(HookParam param) {
+                        unregisterPrefsObserver((Activity) param.getThisObject());
+                    }
+                });
+        }
     }
 
     private void setupPrefsObserver(Activity activity, Object launcher) {
+        unregisterPrefsObserver(activity);
         Context context = activity.getBaseContext();
+        if (context == null) {
+            return;
+        }
         Handler handler = new Handler(context.getMainLooper());
+        WeakReference<Activity> activityRef = new WeakReference<>(activity);
+        WeakReference<Object> launcherRef = new WeakReference<>(launcher);
 
-        new PrefsChangeObserver(context, handler, true, PREF_KEY) {
+        PrefsChangeObserver observer = new PrefsChangeObserver(context, handler, true, PREF_KEY) {
             @Override
             public void onChange(PrefType type, Uri uri, String name, Object def) {
+                Activity currentActivity = activityRef.get();
+                Object currentLauncher = launcherRef.get();
+                if (currentActivity == null || currentLauncher == null || currentActivity.isDestroyed()) {
+                    return;
+                }
                 try {
-                    updateAppTitles(activity, launcher);
+                    updateAppTitles(currentActivity, currentLauncher);
                 } catch (Throwable t) {
                     XposedLog.e(TAG, getPackageName(), "onChange error", t);
                 }
             }
         };
+        setAdditionalInstanceField(activity, OBSERVER_FIELD, observer);
+    }
+
+    private void unregisterPrefsObserver(Activity activity) {
+        if (activity == null) {
+            return;
+        }
+        Object existing = getAdditionalInstanceField(activity, OBSERVER_FIELD);
+        if (!(existing instanceof PrefsChangeObserver observer)) {
+            return;
+        }
+        setAdditionalInstanceField(activity, OBSERVER_FIELD, null);
+        try {
+            Context baseContext = activity.getBaseContext();
+            if (baseContext != null) {
+                baseContext.getContentResolver().unregisterContentObserver(observer);
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            SharedPreferences prefs = PrefsBridge.getSharedPreferences();
+            if (prefs != null) {
+                prefs.unregisterOnSharedPreferenceChangeListener(observer);
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     private void updateAppTitles(Activity activity, Object launcher) {
@@ -107,7 +158,7 @@ public class IconTitleCustomization extends HomeBaseHookNew {
             if (newTitle == null || newTitle.isEmpty()) continue;
 
             setObjectField(shortcut, "mLabel", newTitle);
-            updateIconView(activity, launcher, shortcut);break;
+            updateIconView(activity, launcher, shortcut);
         }
     }
 
@@ -184,7 +235,7 @@ public class IconTitleCustomization extends HomeBaseHookNew {
         setAdditionalInstanceField(shortcut, "mLabelOrig", label);
     }
 
-    //复用的Hook 回调
+    // 复用的 Hook 回调
     private class ShortcutInfoHook implements IMethodHook {
         @Override
         public void after(HookParam param) {

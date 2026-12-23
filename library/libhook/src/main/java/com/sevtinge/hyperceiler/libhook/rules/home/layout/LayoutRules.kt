@@ -212,7 +212,7 @@ object LayoutRules : HomeBaseHookNew() {
             if (isSetWSPaddingSideHook) {
                 rules.setIntField(
                     "mWorkspaceCellSide",
-                    (mCellWidth - currentCellWidth * currentCellCountX) / 2
+                    (maxGridWidth - currentCellWidth * currentCellCountX) / 2
                 )
             }
 

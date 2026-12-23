@@ -20,10 +20,8 @@ package com.sevtinge.hyperceiler.libhook.rules.home.other;
 
 import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.Hardware.isDarkMode;
 import static com.sevtinge.hyperceiler.libhook.utils.hookapi.tool.AppsTool.getModuleRes;
-import static com.sevtinge.hyperceiler.libhook.base.BaseHook.newInstance;
 
 import android.annotation.SuppressLint;
-import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -41,14 +39,15 @@ import com.sevtinge.hyperceiler.common.utils.PrefsBridge;
 import com.sevtinge.hyperceiler.common.utils.api.ProjectApi;
 import com.sevtinge.hyperceiler.libhook.R;
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
-import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 
+import io.github.libxposed.api.XposedInterface;
 import io.github.lingqiqi5211.ezhooktool.xposed.EzXposed;
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
-import io.github.libxposed.api.XposedInterface;
+import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
 public class FreeformShortcutMenu extends BaseHook {
 
@@ -59,15 +58,13 @@ public class FreeformShortcutMenu extends BaseHook {
         "com.miui.home.launcher.shortcuts.AppShortcutMenu",
         "com.miui.home.launcher.shortcuts.ShortcutMenuItem",
         "com.miui.home.launcher.shortcuts.SystemShortcutMenuItem$AppDetailsShortcutMenuItem",
-        "com.miui.launcher.utils.ActivityUtilsCompat",
-        "com.miui.home.launcher.RecentsAndFSGestureUtils"
+        "com.miui.launcher.utils.ActivityUtilsCompat"
     };
 
-    private Context mContext;
+    private volatile WeakReference<Context> mContextRef = new WeakReference<>(null);
     private Class<?> mSystemShortcutMenuItem;
     private Class<?> mAppDetailsShortcutMenuItem;
     private Class<?> mActivityUtilsCompat;
-    private Class<?> mRecentsAndFSGestureUtils;
 
     @Override
     public void init() {
@@ -75,10 +72,15 @@ public class FreeformShortcutMenu extends BaseHook {
 
         hookDarkModeChange();
         hookShortcutTitle();
-        hookActivityOnCreate();
+        hookLauncherOnCreate();
         hookAppDetailsClick();
         hookMaxShortcutCount();
         hookCreateSystemShortcuts();
+    }
+
+    private Context resolveContext() {
+        Context context = mContextRef.get();
+        return context != null ? context : EzXposed.getAppContextOrNull();
     }
 
     private boolean loadClasses() {
@@ -86,7 +88,6 @@ public class FreeformShortcutMenu extends BaseHook {
             mSystemShortcutMenuItem = findClass(SHORTCUT_CLASSES[2]);
             mAppDetailsShortcutMenuItem = findClass(SHORTCUT_CLASSES[5]);
             mActivityUtilsCompat = findClass(SHORTCUT_CLASSES[6]);
-            mRecentsAndFSGestureUtils = findClass(SHORTCUT_CLASSES[7]);
             return true;
         } catch (Throwable t) {
             XposedLog.e(TAG, getPackageName(), "Failed to load classes", t);
@@ -125,26 +126,23 @@ public class FreeformShortcutMenu extends BaseHook {
             });
     }
 
-    private Context resolveContext() {
-        if (mContext != null) return mContext;
-        Context appContext = EzXposed.getAppContextOrNull();
-        if (appContext != null) {
-            mContext = appContext;
+    private void hookLauncherOnCreate() {
+        Class<?> launcherClass = findClassIfExists("com.miui.home.launcher.BaseLauncher");
+        if (launcherClass == null) {
+            launcherClass = findClassIfExists("com.miui.home.launcher.Launcher");
         }
-        return appContext;
-    }
-
-    private void hookActivityOnCreate() {
-        Class<?> launcherClass = findClassIfExists("com.miui.home.launcher.Launcher");
-        if (launcherClass != null) {
-            findAndHookMethod(launcherClass, "onCreate", Bundle.class,
-                new IMethodHook() {
-                    @Override
-                    public void after(HookParam param) {
-                        mContext = (Context) param.getThisObject();
+        if (launcherClass == null) {
+            return;
+        }
+        hookAllMethods(launcherClass, "onCreate",
+            new IMethodHook() {
+                @Override
+                public void after(HookParam param) {
+                    if (param.getThisObject() instanceof Context context) {
+                        mContextRef = new WeakReference<>(context);
                     }
-                });
-        }
+                }
+            });
     }
 
     private void hookAppDetailsClick() {
@@ -153,12 +151,12 @@ public class FreeformShortcutMenu extends BaseHook {
         findAndChainMethod(mAppDetailsShortcutMenuItem, "getOnClickListener", new XposedInterface.Hooker() {
             @Override
             public Object intercept(XposedInterface.Chain chain) throws Throwable {
-                Context ctx = resolveContext();
-                if (ctx == null) {
+                Context context = resolveContext();
+                if (context == null) {
                     return chain.proceed();
                 }
 
-                Resources modRes = getModuleRes(mContext);
+                Resources modRes = getModuleRes(context);
                 Object shortcut = chain.getThisObject();
                 CharSequence title = (CharSequence) callMethod(shortcut, "getShortTitle");
 
@@ -167,10 +165,6 @@ public class FreeformShortcutMenu extends BaseHook {
                 }
 
                 String titleStr = title.toString();
-                if (titleStr.contentEquals(modRes.getString(R.string.share_center))) {
-                    callStaticMethod(mRecentsAndFSGestureUtils, "startWorld", mContext);
-                    return chain.proceed();
-                }
                 if (titleStr.contentEquals(modRes.getString(R.string.floating_window))) {
                     return createFreeformClickListener(shortcut, false);
                 }
@@ -189,7 +183,10 @@ public class FreeformShortcutMenu extends BaseHook {
         IMethodHook hook = new IMethodHook() {
             @Override
             public void after(HookParam param) {
-                param.setResult(6);
+                int current = param.getResult() instanceof Integer ? (Integer) param.getResult() : 0;
+                if (current < 6) {
+                    param.setResult(6);
+                }
             }
         };
 
@@ -208,14 +205,15 @@ public class FreeformShortcutMenu extends BaseHook {
             new IMethodHook() {
                 @Override
                 public void after(HookParam param) {
-                    if (resolveContext() == null) return;
-                    addCustomShortcuts();
+                    Context context = resolveContext();
+                    if (context == null) return;
+                    addCustomShortcuts(context);
                 }
             });
     }
 
     @SuppressWarnings("unchecked")
-    private void addCustomShortcuts() {
+    private void addCustomShortcuts(Context context) {
         List<Object> existingItems = (List<Object>) getStaticObjectField(
             mSystemShortcutMenuItem, "sAllSystemShortcutMenuItems");
 
@@ -223,7 +221,7 @@ public class FreeformShortcutMenu extends BaseHook {
 
         if (PrefsBridge.getBoolean("home_other_freeform_shortcut_menu")) {
             Object smallWindow = createShortcutItem(
-                R.string.floating_window, "ic_task_small_window");
+                context, R.string.floating_window, "ic_task_small_window");
             if (smallWindow != null) {
                 newItems.add(smallWindow);
             }
@@ -231,7 +229,7 @@ public class FreeformShortcutMenu extends BaseHook {
 
         if (PrefsBridge.getBoolean("home_other_tasks_shortcut_menu")) {
             Object newTask = createShortcutItem(
-                R.string.new_task, "ic_task_add_pair");
+                context, R.string.new_task, "ic_task_add_pair");
             if (newTask != null) {
                 newItems.add(newTask);
             }
@@ -245,15 +243,15 @@ public class FreeformShortcutMenu extends BaseHook {
     }
 
     @SuppressLint("DiscouragedApi")
-    private Object createShortcutItem(int titleResId, String drawableName) {
+    private Object createShortcutItem(Context context, int titleResId, String drawableName) {
         try {
-            Resources modRes = getModuleRes(mContext);
+            Resources modRes = getModuleRes(context);
             Object item = newInstance(mAppDetailsShortcutMenuItem);
 
             callMethod(item, "setShortTitle", modRes.getString(titleResId));
 
             int resId = modRes.getIdentifier(drawableName, "drawable", ProjectApi.mAppModulePkg);
-            Drawable icon = resId != 0 ? ContextCompat.getDrawable(mContext, resId) : null;
+            Drawable icon = resId != 0 ? ContextCompat.getDrawable(context, resId) : null;
 
             if (icon != null) {
                 Drawable wrapped = DrawableCompat.wrap(icon).mutate();

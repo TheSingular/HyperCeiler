@@ -170,7 +170,7 @@ public class HomePadOld extends BaseLoad {
         initHook(new FolderShade(), PrefsBridge.getStringAsInt("home_folder_shade", 1) > 0);
         initHook(FolderColumns.INSTANCE, PrefsBridge.getStringAsInt("home_folder_title_pos", 0) != 0 ||
                 PrefsBridge.getBoolean("home_folder_width") ||
-                PrefsBridge.getInt("home_folder_columns", 3) != 3);
+                PrefsBridge.getInt("home_folder_columns", 4) != 4);
         initHook(new FolderAnimation(), PrefsBridge.getBoolean("home_folder_animation"));
         initHook(new SmallFolderIconBlur(), PrefsBridge.getBoolean("home_small_folder_icon_bg"));
         initHook(FolderVerticalSpacing.INSTANCE, PrefsBridge.getBoolean("home_folder_vertical_spacing_enable"));
@@ -225,7 +225,9 @@ public class HomePadOld extends BaseLoad {
         initHook(new HideNewInstallIndicator(), PrefsBridge.getBoolean("home_title_title_new_install"));
         initHook(new IconTitleCustomization(), PrefsBridge.getBoolean("home_title_title_icontitlecustomization_onoff"));
         initHook(new HiddenAllTitle(), PrefsBridge.getBoolean("home_drawer_font_hidden"));
-        initHook(new TitleFontSize());
+        initHook(new TitleFontSize(),
+                PrefsBridge.getInt("home_title_font_size", 12) != 12 ||
+                        PrefsBridge.getInt("home_drawer_title_font_size", 12) != 12);
         initHook(IconTitleColor.INSTANCE, PrefsBridge.getInt("home_title_title_color", -1) != -1);
         initHook(new UnlockHotseatIcon(), PrefsBridge.getBoolean("home_dock_unlock_hotseat"));
         initHook(new IconMessageColorCustom(), PrefsBridge.getBoolean("home_title_notif_color"));

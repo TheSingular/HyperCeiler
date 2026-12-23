@@ -44,18 +44,22 @@ abstract class HomeBaseHookNew : BaseHook() {
      */
     protected abstract fun initBase()
 
+    private fun isDebugMode(): Boolean {
+        return cachedDebugMode ?: PrefsBridge.getBoolean("development_debug_mode").also {
+            cachedDebugMode = it
+        }
+    }
+
     /**
      * 子类或 BaseHook 可重写以提供真实的版本号/是否平板信息
      */
     protected open fun appVersion(): Int {
         ensureCacheCleanupRegistered()
         val pkg = lpparam.packageName
-        val debugMode = cachedDebugMode ?: PrefsBridge.getBoolean("development_debug_mode").also {
-            cachedDebugMode = it
-        }
-        val cacheKey = if (debugMode) "$pkg#debug" else pkg
+        val debug = isDebugMode()
+        val cacheKey = if (debug) "$pkg#debug" else pkg
         cachedVersionByPkg[cacheKey]?.let { return it }
-        val resolved = if (debugMode) {
+        val resolved = if (debug) {
             DebugModeUtils.getChooseResult(pkg)
         } else {
             getPackageVersionCode(lpparam)
@@ -73,26 +77,15 @@ abstract class HomeBaseHookNew : BaseHook() {
         val version = appVersion()
         val isPadCached = isPadDevice()
 
-        // 针对修改版的检测不在于此处，避免调用过多
-        // 针对目标版本进行筛选
-        // RELEASE-6.01.02.1135-09051745 (601021135) 手机端桌面
-        // RELEASE-4.50.0.592-0821-09051648 (450000592) 平板端桌面
-        // 如果注解显式指定 isPad，则按指定值匹配；未显式指定则忽略 isPad 条件
-        // 都匹配不上则走原有实现
+        // 优先校验未知/过高版本号，避免 <= 0 成为不可达分支
         when {
-            version < 600000000 && !isPadCached || version < 450000000 && isPadCached -> {
-                initBase()
-                XposedLog.d(TAG, lpparam.packageName, "is load old hook")
+            version <= 0 -> {
+                XposedLog.w(TAG, lpparam.packageName, "version is unknown ($version), skip hook")
                 return
             }
 
             version >= 900000000 -> {
                 XposedLog.d(TAG, lpparam.packageName, "version $version is too high, skip hook")
-                return
-            }
-
-            version <= 0 -> {
-                XposedLog.w(TAG, lpparam.packageName, "version is unknown, skip hook")
                 return
             }
 
@@ -103,26 +96,45 @@ abstract class HomeBaseHookNew : BaseHook() {
                     return
                 }
 
-                // 寻找带 @Version 注解且无参数的方法并逐一匹配
-                val methods = this::class.java.declaredMethods
-                for (m in methods) {
-                    if (m.parameterCount != 0) continue
-                    val anno = m.getAnnotation(Version::class.java) ?: continue
-                    val isPadSpecified = anno.isPad != DEFAULT_IS_PAD
-
-                    if (version >= anno.min && version <= anno.max && (!isPadSpecified || anno.isPad == isPadCached)) {
-                        try {
-                            XposedLog.d(
-                                TAG,
-                                lpparam.packageName,
-                                "Check method ${m.name} for version $version, select ${anno.min} to ${anno.max}, isPad = ${anno.isPad}"
-                            )
-                            m.isAccessible = true
-                            m.invoke(this)
-                            return
-                        } catch (t: Throwable) {
-                            XposedLog.e(TAG, lpparam.packageName, "Invoke method ${m.name} failed", t)
+                // 寻找带 @Version 注解且无参数的方法并按确定性优先级匹配：
+                // 1) 设备限定 (anyDevice=false) 优先于通用 (anyDevice=true)
+                // 2) 版本范围越窄越优先
+                // 3) 下限 min 越高越优先
+                // 4) 方法名排序兜底
+                val candidates = this::class.java.declaredMethods
+                    .asSequence()
+                    .filter { it.parameterCount == 0 }
+                    .mapNotNull { method ->
+                        val anno = method.getAnnotation(Version::class.java) ?: return@mapNotNull null
+                        val deviceMatches = anno.anyDevice || anno.isPad == isPadCached
+                        if (version in anno.min..anno.max && deviceMatches) {
+                            method to anno
+                        } else {
+                            null
                         }
+                    }
+                    .sortedWith(
+                        compareBy<Pair<java.lang.reflect.Method, Version>>(
+                            { it.second.anyDevice },
+                            { it.second.max.toLong() - it.second.min.toLong() },
+                            { -it.second.min.toLong() },
+                            { it.first.name }
+                        )
+                    )
+                    .toList()
+
+                for ((m, anno) in candidates) {
+                    try {
+                        XposedLog.d(
+                            TAG,
+                            lpparam.packageName,
+                            "Check method ${m.name} for version $version, select ${anno.min} to ${anno.max}, isPad = ${anno.isPad}, anyDevice = ${anno.anyDevice}"
+                        )
+                        m.isAccessible = true
+                        m.invoke(this)
+                        return
+                    } catch (t: Throwable) {
+                        XposedLog.e(TAG, lpparam.packageName, "Invoke method ${m.name} failed", t)
                     }
                 }
 
@@ -154,12 +166,6 @@ abstract class HomeBaseHookNew : BaseHook() {
         const val DEVICE_CONFIG_NEW = "com.miui.home.common.device.DeviceConfigs"
         const val GRID_CONFIG_OLD = "com.miui.home.launcher.GridConfig"
         const val GRID_CONFIG_NEW = "com.miui.home.common.gridconfig.GridConfig"
-
-        private val DEFAULT_IS_PAD: Boolean = try {
-            Version::class.java.getMethod("isPad").defaultValue as? Boolean ?: false
-        } catch (_: Exception) {
-            false
-        }
 
         private val cachedVersionByPkg = ConcurrentHashMap<String, Int>()
         @Volatile

@@ -110,7 +110,7 @@ public class PredictiveBackProgress extends HomeBaseHookNew {
         );
     }
 
-    @Version(min = 600000000)
+    @Version(min = 600000000, anyDevice = true)
     private void initNewHomeHook() {
         Class<?> gestureStubViewClass = findClassIfExists(GESTURE_STUB_VIEW);
         if (gestureStubViewClass == null) {
