@@ -18,12 +18,11 @@
 */
 package com.sevtinge.hyperceiler.libhook.rules.home.dock
 
+import android.content.res.Configuration
 import android.graphics.Point
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
-import androidx.core.view.doOnAttach
-import androidx.core.view.doOnDetach
 import com.sevtinge.hyperceiler.common.log.XposedLog
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
@@ -35,18 +34,21 @@ import com.sevtinge.hyperceiler.libhook.utils.hookapi.blur.MiBlurUtilsKt.clearMi
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.blur.MiBlurUtilsKt.setBlurRoundRect
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.blur.MiBlurUtilsKt.setMiBackgroundBlendColors
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.blur.MiBlurUtilsKt.setMiViewBlurMode
-import com.sevtinge.hyperceiler.libhook.utils.hookapi.tool.AppsTool
 import io.github.lingqiqi5211.ezhooktool.core.callStaticMethod
 import io.github.lingqiqi5211.ezhooktool.core.findMethod
+import io.github.lingqiqi5211.ezhooktool.core.findMethodOrNull
 import io.github.lingqiqi5211.ezhooktool.core.loadClass
 import io.github.lingqiqi5211.ezhooktool.core.loadClassOrNull
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createAfterHook
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getObjectFieldAs
 import org.luckypray.dexkit.query.enums.StringMatchType
+import java.lang.ref.WeakReference
 import java.lang.reflect.Method
 import java.util.function.Consumer
 
 object DockCustomNew : BaseHook() {
+    private const val DOCK_BLUR_VIEW_TAG = "hc_dock_blur_view"
+
     override fun useDexKit() = true
 
     override fun initDexKit(): Boolean {
@@ -64,12 +66,11 @@ object DockCustomNew : BaseHook() {
     }
 
     private val folderBlurUtilsClass by lazy {
-        findClass("com.miui.home.common.utils.MiuixMaterialBlurUtilities")
+        loadClassOrNull("com.miui.home.common.utils.MiuixMaterialBlurUtilities")
     }
 
-
     private val showAnimationLambda by lazy {
-        requiredMember("ShowAnimationLambda") { bridge ->
+        optionalMember("ShowAnimationLambda") { bridge ->
             bridge.findMethod {
                 matcher {
                     declaredClass(
@@ -88,11 +89,84 @@ object DockCustomNew : BaseHook() {
     }
 
     private var isSupportHyperMaterialBlur = false
+    private var dockBlurViewRef: WeakReference<View>? = null
+    private var lastAppliedDarkMode: Boolean? = null
+    private var lastAppliedHyperMaterial: Boolean? = null
+
+    private fun resolveHyperMaterialBlurSupport(): Boolean {
+        return if (isMoreHyperOSVersion(3f)) {
+            runCatching {
+                folderBlurUtilsClass?.callStaticMethod("isSupportHyperMaterialBlur") as? Boolean ?: false
+            }.getOrDefault(false)
+        } else {
+            false
+        }
+    }
+
+    private fun rememberDockBlurView(view: View) {
+        if (view.tag != DOCK_BLUR_VIEW_TAG) {
+            view.tag = DOCK_BLUR_VIEW_TAG
+        }
+        dockBlurViewRef = WeakReference(view)
+    }
+
+    private fun findDockBlurViewInHotSeats(hotSeats: FrameLayout): View? {
+        for (i in hotSeats.childCount - 1 downTo 0) {
+            val child = hotSeats.getChildAt(i)
+            if (child != null && child.tag == DOCK_BLUR_VIEW_TAG) {
+                return child
+            }
+        }
+        return null
+    }
+
+    private fun resolveDockBlurView(launcherObj: Any? = null): View? {
+        dockBlurViewRef?.get()?.let { return it }
+
+        if (launcherObj != null) {
+            val hotSeats = runCatching {
+                launcherObj.getObjectFieldAs<FrameLayout>("mHotSeats")
+            }.getOrNull()
+            if (hotSeats != null) {
+                findDockBlurViewInHotSeats(hotSeats)?.let { found ->
+                    rememberDockBlurView(found)
+                    return found
+                }
+            }
+        }
+        return null
+    }
+
+    private fun isDockBlurView(view: View): Boolean {
+        return view === resolveDockBlurView() || view.tag == DOCK_BLUR_VIEW_TAG
+    }
+
+    private fun attachBlurLifecycleListener(view: View) {
+        val listener = object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                isSupportHyperMaterialBlur = resolveHyperMaterialBlurSupport()
+                v.addBlur(force = true)
+            }
+
+            override fun onViewDetachedFromWindow(v: View) {
+                v.clearAllBlur()
+                lastAppliedDarkMode = null
+                lastAppliedHyperMaterial = null
+            }
+        }
+        view.addOnAttachStateChangeListener(listener)
+        if (view.isAttachedToWindow) {
+            isSupportHyperMaterialBlur = resolveHyperMaterialBlurSupport()
+            view.addBlur(force = true)
+        }
+    }
 
     @Suppress("UNCHECKED_CAST")
     override fun init() {
         val dockBgStyle = PrefsBridge.getStringAsInt("home_dock_add_blur", 0)
-        var dockBlurView: View? = null
+        isSupportHyperMaterialBlur = false
+        lastAppliedDarkMode = null
+        lastAppliedHyperMaterial = null
 
         launcherClass.findMethod {
             name("setupViews")
@@ -104,28 +178,25 @@ object DockCustomNew : BaseHook() {
             val dockMargin = dp2px(PrefsBridge.getInt("home_dock_bg_margin_horizontal", 30) - 6)
             val dockBottomMargin = dp2px(PrefsBridge.getInt("home_dock_bg_margin_bottom", 30) - 92)
 
-            isSupportHyperMaterialBlur = if (isMoreHyperOSVersion(3f)) {
-                folderBlurUtilsClass.callStaticMethod("isSupportHyperMaterialBlur") as Boolean
-            } else {
-                false
-            }
+            isSupportHyperMaterialBlur = resolveHyperMaterialBlurSupport()
 
             val hotSeats = it.thisObject.getObjectFieldAs<FrameLayout>("mHotSeats")
-            dockBlurView = View(hotSeats.context).apply {
+            findDockBlurViewInHotSeats(hotSeats)?.let { stale ->
+                hotSeats.removeView(stale)
+            }
+
+            val dockBlurView = View(hotSeats.context).apply {
+                tag = DOCK_BLUR_VIEW_TAG
                 if (dockBgStyle == 0) {
                     setBackgroundColor(dockBgColor)
                 } else if (dockBgStyle == 1) {
-                    doOnAttach {
-                        addBlur()
-                    }
-
-                    doOnDetach {
-                        clearAllBlur()
-                    }
+                    attachBlurLifecycleListener(this)
                 }
 
                 setBlurRoundRect(dockRadius)
             }
+
+            rememberDockBlurView(dockBlurView)
 
             hotSeats.addView(
                 dockBlurView,
@@ -146,17 +217,21 @@ object DockCustomNew : BaseHook() {
         }
 
         if (dockBgStyle == 1) {
-            launcherClass.findMethod {
+            launcherClass.findMethodOrNull {
                 name("onDarkModeChanged")
-            }.createAfterHook {
+            }?.createAfterHook {
+                isSupportHyperMaterialBlur = resolveHyperMaterialBlurSupport()
+                resolveDockBlurView(it.thisObject)?.addBlur(force = true)
+            }
 
-                isSupportHyperMaterialBlur = if (isMoreHyperOSVersion(3f)) {
-                    folderBlurUtilsClass.callStaticMethod("isSupportHyperMaterialBlur") as Boolean
-                } else {
-                    false
-                }
-
-                dockBlurView?.addBlur()
+            launcherClass.findMethodOrNull {
+                name("onConfigurationChanged")
+                parameterTypes(Configuration::class.java)
+            }?.createAfterHook {
+                val newConfig = it.args.firstOrNull() as? Configuration
+                val view = resolveDockBlurView(it.thisObject) ?: return@createAfterHook
+                isSupportHyperMaterialBlur = resolveHyperMaterialBlurSupport()
+                view.addBlur(force = false, config = newConfig)
             }
         }
 
@@ -164,7 +239,7 @@ object DockCustomNew : BaseHook() {
         animationCompatComplexClass.findMethod {
             name("operateAllPresentAnimationRelatedViews")
         }.createAfterHook {
-            dockBlurView?.run {
+            resolveDockBlurView()?.run {
                 val consumer = it.args[0] as Consumer<View>
                 consumer.accept(this)
             }
@@ -172,25 +247,23 @@ object DockCustomNew : BaseHook() {
 
         showAnimationLambda?.createAfterHook {
             val view = it.args[2] as View
-            if (view == dockBlurView) {
+            if (isDockBlurView(view)) {
                 view.translationZ = 0F
             }
         } ?: XposedLog.d(TAG, lpparam.packageName, $$"can't find lambda$showUserPresentAnimation")
     }
 
-    private fun View.addBlur() {
-        val isDarkMode by lazy {
-            if (AppsTool.isDarkMode(context) && PrefsBridge.getStringAsInt("home_other_home_mode", 0) == 0) {
-                AppsTool.isDarkMode(context)
-            } else {
-                PrefsBridge.getStringAsInt("home_other_home_mode", 0) == 2
-            }
+    private fun View.addBlur(force: Boolean = true, config: Configuration? = null) {
+        val isDarkMode = isDarkDockMode(config)
+        val hyperMaterial = isSupportHyperMaterialBlur
+        if (!force && lastAppliedDarkMode == isDarkMode && lastAppliedHyperMaterial == hyperMaterial) {
+            return
         }
 
         clearMiBackgroundBlendColor()
         setMiViewBlurMode(1)
 
-        if (isSupportHyperMaterialBlur) {
+        if (hyperMaterial) {
             val list: ArrayList<Point> = ArrayList()
 
             if (isDarkMode) {
@@ -213,6 +286,19 @@ object DockCustomNew : BaseHook() {
                 addMiBackgroundBlendColor(0xFF2EF200.toInt(), 106)
             }
         }
+
+        lastAppliedDarkMode = isDarkMode
+        lastAppliedHyperMaterial = hyperMaterial
+    }
+
+    private fun View.isDarkDockMode(config: Configuration? = null): Boolean {
+        return when (PrefsBridge.getStringAsInt("home_other_home_mode", 0)) {
+            1 -> false
+            2 -> true
+            else -> {
+                val cfg = config ?: context.resources.configuration
+                (cfg.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            }
+        }
     }
 }
-
