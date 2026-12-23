@@ -20,10 +20,8 @@ package com.sevtinge.hyperceiler.libhook.rules.home.other
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
-import android.annotation.SuppressLint
 import android.graphics.RenderEffect
 import android.graphics.Shader
-import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.ShapeDrawable
 import android.view.View
@@ -39,19 +37,24 @@ import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createAfterHooks
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createBeforeHooks
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getObjectField
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getObjectFieldOrNull
+import java.lang.ref.WeakReference
 import kotlin.math.sqrt
 
-@SuppressLint("StaticFieldLeak")
 object BlurWhenShowShortcutMenu : BaseHook() {
 
     private const val BLUR_DURATION = 200L
     private const val MAX_BLUR_RADIUS = 50f
 
-    private val allBlurredDrawables = mutableListOf<Drawable>()
+    @Volatile
     private var isShortcutMenuLayerBlurred = false
-    private var targetView: ViewGroup? = null
-    private var dragView: View? = null
+    @Volatile
+    private var targetViewRef: WeakReference<ViewGroup> = WeakReference(null)
+    @Volatile
+    private var dragViewRef: WeakReference<View> = WeakReference(null)
+    @Volatile
     private var blurBackground = true
+    @Volatile
+    private var dragViewRemoveHasBooleanArg = false
 
     private val shortcutMenuBackgroundAlpha by lazy {
         PrefsBridge.getInt("home_other_shortcut_background_blur_custom", 200)
@@ -71,6 +74,9 @@ object BlurWhenShowShortcutMenu : BaseHook() {
 
     override fun init() {
         if (!loadClasses()) return
+
+        dragViewRemoveHasBooleanArg =
+            findMethodExactIfExists(dragViewClass, "remove", Boolean::class.javaPrimitiveType) != null
 
         hookShowShortcutMenu()
         hookDragEvents()
@@ -100,49 +106,64 @@ object BlurWhenShowShortcutMenu : BaseHook() {
         }
     }
 
-    private fun hookShowShortcutMenu() {
-        shortcutMenuClass.findAllMethods { name("showShortcutMenu") }
-            .toList().createBeforeHooks { param ->
-                val dragObject = param.args[0]
-                val dragViewInfo = dragObject?.callMethod("getDragInfo")
-                val iconIsInFolder = dragViewInfo?.callMethod("isInFolder") as Boolean
-
-                val launcher = applicationClass.callStaticMethod("getLauncher")
-                val systemUiController = launcher?.callMethod("getSystemUiController")
-                val window = systemUiController?.getObjectField("mWindow")
-                val targetBlurView = launcher?.callMethod("getScreen") as View
-
-                blurBackground = if (iconIsInFolder) {
-                    !PrefsBridge.getBoolean("home_folder_blur")
-                } else {
-                    true
-                }
-
-                createBlurAnimation(targetBlurView, window, 0, 50).start()
-
-                dragView = dragObject.callMethod("getDragView") as View
-                targetView = dragView?.callMethod("getContent") as? ViewGroup
-
-                hideBlurDrawables()
-                isShortcutMenuLayerBlurred = true
+    private fun removeDragView(view: View?) {
+        if (view == null) return
+        try {
+            if (dragViewRemoveHasBooleanArg) {
+                view.callMethod("remove", false)
+            } else {
+                view.callMethod("remove")
             }
+        } catch (t: Throwable) {
+            XposedLog.w(TAG, packageName, "Failed to remove dragView", t)
+        }
+    }
+
+    private fun hookShowShortcutMenu() {
+        val showMethods = shortcutMenuLayerClass.findAllMethods { name("showShortcutMenu") }.toList()
+        if (showMethods.isEmpty()) return
+        showMethods.createBeforeHooks { param ->
+            val dragObject = param.args.firstOrNull() ?: return@createBeforeHooks
+            val dragViewInfo = dragObject.callMethod("getDragInfo")
+            val iconIsInFolder = (dragViewInfo?.callMethod("isInFolder") as? Boolean) == true
+
+            val launcher = applicationClass.callStaticMethod("getLauncher") ?: return@createBeforeHooks
+            val systemUiController = launcher.callMethod("getSystemUiController")
+            val window = systemUiController?.getObjectField("mWindow")
+            val targetBlurView = launcher.callMethod("getScreen") as? View ?: return@createBeforeHooks
+
+            blurBackground = if (iconIsInFolder) {
+                !PrefsBridge.getBoolean("home_folder_blur")
+            } else {
+                true
+            }
+
+            createBlurAnimation(targetBlurView, window, 0, 50).start()
+
+            val currentDragView = dragObject.callMethod("getDragView") as? View
+            dragViewRef = WeakReference(currentDragView)
+            targetViewRef = WeakReference(currentDragView?.callMethod("getContent") as? ViewGroup)
+
+            isShortcutMenuLayerBlurred = true
+        }
     }
 
     private fun hookDragEvents() {
         shortcutMenuLayerClass.apply {
-            this.findAllMethods { name("onDragStart") }
-                .toList().createBeforeHooks {
+            findAllMethods { name("onDragStart") }
+                .toList().takeIf { it.isNotEmpty() }?.createBeforeHooks {
                     if (isShortcutMenuLayerBlurred) {
-                        targetView?.transitionAlpha = 0f
+                        targetViewRef.get()?.transitionAlpha = 0f
                     }
                 }
 
-            this.findAllMethods { name("onDragEnd") }
-                .toList().createBeforeHooks {
+            findAllMethods { name("onDragEnd") }
+                .toList().takeIf { it.isNotEmpty() }?.createBeforeHooks {
                     if (isShortcutMenuLayerBlurred) {
-                        val isLocked = utilitiesClass.callStaticMethod("isScreenCellsLocked") as Boolean
-                        if (isLocked && dragView != null) {
-                            dragView?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(BLUR_DURATION)?.start()
+                        val isLocked = (utilitiesClass.callStaticMethod("isScreenCellsLocked") as? Boolean) == true
+                        val currentDragView = dragViewRef.get()
+                        if (isLocked && currentDragView != null) {
+                            currentDragView.animate().scaleX(1f).scaleY(1f).setDuration(BLUR_DURATION).start()
                         }
                     }
                 }
@@ -150,89 +171,94 @@ object BlurWhenShowShortcutMenu : BaseHook() {
     }
 
     private fun hookDragViewRemove() {
-        dragViewClass.findAllMethods { name("remove") }
-            .toList().createBeforeHooks {
-                if (isShortcutMenuLayerBlurred) {
-                    it.result = null
-                }
+        val removeMethods = dragViewClass.findAllMethods { name("remove") }.toList()
+        if (removeMethods.isEmpty()) return
+        removeMethods.createBeforeHooks {
+            if (isShortcutMenuLayerBlurred) {
+                it.result = null
             }
+        }
     }
 
     private fun hookShortcutMenuReset() {
-        shortcutMenuClass.findAllMethods { name("reset") }
-            .toList().createBeforeHooks {
-                if (isShortcutMenuLayerBlurred) {
-                    resetBlurState()
-                }
+        val resetMethods = shortcutMenuClass.findAllMethods { name("reset") }.toList()
+        if (resetMethods.isEmpty()) return
+        resetMethods.createBeforeHooks {
+            if (isShortcutMenuLayerBlurred) {
+                resetBlurState()
             }
+        }
     }
 
     private fun hookHideShortcutMenu() {
-        shortcutMenuLayerClass.findAllMethods { name("hideShortcutMenu") }
-            .toList().createBeforeHooks { param ->
-                if (!isShortcutMenuLayerBlurred) return@createBeforeHooks
+        val hideMethods = shortcutMenuLayerClass.findAllMethods { name("hideShortcutMenu") }.toList()
+        if (hideMethods.isEmpty()) return
+        hideMethods.createBeforeHooks { param ->
+            if (!isShortcutMenuLayerBlurred) return@createBeforeHooks
 
-                val editStateChangeReason = param.args[0]
-                val shortcutMenuLayer = param.thisObject as FrameLayout
-                val launcher = applicationClass.callStaticMethod("getLauncher")
-                val systemUiController = launcher?.callMethod("getSystemUiController")
-                val window = systemUiController?.getObjectField("mWindow")
-                val targetBlurView = launcher?.callMethod("getScreen") as View
+            val editStateChangeReason = param.args.firstOrNull()
+            val shortcutMenuLayer = param.thisObject as? FrameLayout ?: return@createBeforeHooks
+            val launcher = applicationClass.callStaticMethod("getLauncher") ?: return@createBeforeHooks
+            val systemUiController = launcher.callMethod("getSystemUiController")
+            val window = systemUiController?.getObjectField("mWindow")
+            val targetBlurView = launcher.callMethod("getScreen") as? View ?: return@createBeforeHooks
 
-                val animator = createBlurAnimation(targetBlurView, window, 50, 0)
-                animator.addListener(object : AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: Animator) {
-                        shortcutMenuLayer.background = null
-                        showBlurDrawables()
-                        targetView?.transitionAlpha = 1f
-                        targetBlurView.setRenderEffect(null)
-                        isShortcutMenuLayerBlurred = false
-
-                        if (editStateChangeReason?.toString() != "drag_over_threshold") {
-                            dragView?.callMethod("remove")
-                        }
-                    }
-                })
-                animator.start()
-
-                if (editStateChangeReason == null) {
+            val animator = createBlurAnimation(targetBlurView, window, 50, 0)
+            animator.addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    shortcutMenuLayer.background = null
+                    targetViewRef.get()?.transitionAlpha = 1f
+                    targetBlurView.setRenderEffect(null)
                     isShortcutMenuLayerBlurred = false
-                    dragView?.callMethod("remove")
+
+                    if (editStateChangeReason?.toString() != "drag_over_threshold") {
+                        removeDragView(dragViewRef.get())
+                    }
                 }
+            })
+            animator.start()
+
+            if (editStateChangeReason == null) {
+                isShortcutMenuLayerBlurred = false
+                removeDragView(dragViewRef.get())
             }
+        }
     }
 
     private fun hookFastBlurDirectly() {
-        blurUtilsClass.findAllMethods { name("fastBlurDirectly") }
-            .toList().createBeforeHooks { param ->
-                val blurRatio = param.args[0] as Float
-                if (isShortcutMenuLayerBlurred && blurRatio == 0f) {
-                    param.result = null
-                }
+        val methods = blurUtilsClass.findAllMethods { name("fastBlurDirectly") }.toList()
+        if (methods.isEmpty()) return
+        methods.createBeforeHooks { param ->
+            val blurRatio = param.args.firstOrNull() as? Float ?: return@createBeforeHooks
+            if (isShortcutMenuLayerBlurred && blurRatio == 0f) {
+                param.result = null
             }
+        }
     }
 
     private fun hookMenuBackground() {
-        shortcutMenuClass.findAllMethods { name("setMenuBg") }
-            .toList().createAfterHooks { param ->
-                if (!isShortcutMenuLayerBlurred) return@createAfterHooks
+        val methods = shortcutMenuClass.findAllMethods { name("setMenuBg") }.toList()
+        if (methods.isEmpty()) return
+        methods.createAfterHooks { param ->
+            if (!isShortcutMenuLayerBlurred) return@createAfterHooks
 
-                setMenuAlpha(param.thisObject, "mAppShortcutMenu")
-                setMenuAlpha(param.thisObject, "mSystemShortcutMenu")
-                setMenuAlpha(param.thisObject, "mAppPersonaliseShortcutMenu")
-                setMenuAlpha(param.thisObject, "mFolderShortcutMenu")
-            }
+            setMenuAlpha(param.thisObject, "mAppShortcutMenu")
+            setMenuAlpha(param.thisObject, "mSystemShortcutMenu")
+            setMenuAlpha(param.thisObject, "mAppPersonaliseShortcutMenu")
+            setMenuAlpha(param.thisObject, "mFolderShortcutMenu")
+        }
     }
 
     private fun hookArrowBackground() {
-        shortcutMenuClass.findAllMethods { name("addArrow") }
-            .toList().createAfterHooks { param ->
-                if (!isShortcutMenuLayerBlurred) return@createAfterHooks
+        val methods = shortcutMenuClass.findAllMethods { name("addArrow") }.toList()
+        if (methods.isEmpty()) return
+        methods.createAfterHooks { param ->
+            if (!isShortcutMenuLayerBlurred) return@createAfterHooks
 
-                val arrow = param.thisObject.getObjectField("mArrow") as? View
-                val arrowBackground = arrow?.background as? ShapeDrawable
-                arrowBackground?.alpha = shortcutMenuBackgroundAlpha
-            }
+            val arrow = param.thisObject.getObjectFieldOrNull("mArrow") as? View
+            val arrowBackground = arrow?.background as? ShapeDrawable
+            arrowBackground?.alpha = shortcutMenuBackgroundAlpha
+        }
     }
 
     private fun createBlurAnimation(
@@ -264,10 +290,10 @@ object BlurWhenShowShortcutMenu : BaseHook() {
 
     private fun resetBlurState() {
         isShortcutMenuLayerBlurred = false
-        targetView?.transitionAlpha = 1f
+        targetViewRef.get()?.transitionAlpha = 1f
 
-        val launcher = applicationClass.callStaticMethod("getLauncher")
-        val systemUiController = launcher?.callMethod("getSystemUiController")
+        val launcher = applicationClass.callStaticMethod("getLauncher") ?: return
+        val systemUiController = launcher.callMethod("getSystemUiController")
         val window = systemUiController?.getObjectField("mWindow")
 
         if (blurBackground) {
@@ -287,13 +313,5 @@ object BlurWhenShowShortcutMenu : BaseHook() {
         } catch (e: Exception) {
             XposedLog.e(TAG, packageName, "setMenuAlpha failed for $fieldName", e)
         }
-    }
-
-    private fun showBlurDrawables() {
-        allBlurredDrawables.forEach { it.callMethod("setVisible", true, false) }
-    }
-
-    private fun hideBlurDrawables() {
-        allBlurredDrawables.forEach { it.callMethod("setVisible", false, false) }
     }
 }

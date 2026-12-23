@@ -25,54 +25,65 @@ import android.widget.TextView;
 
 import com.sevtinge.hyperceiler.libhook.appbase.mihome.HomeBaseHookNew;
 import com.sevtinge.hyperceiler.libhook.appbase.mihome.Version;
-import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
+import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
 public class TitleMarquee extends HomeBaseHookNew {
-    TextView mTitle;
-    TextView mTitleView;
 
-    @Version(isPad = true, min = 450000000)
-    private void initPadHook() {
-        Class<?> mItemIcon = findClassIfExists("com.miui.home.launcher.ItemIcon");
-        Class<?> mShortcutIcon = findClassIfExists("com.miui.home.launcher.ShortcutIcon");
+    private static void applyMarquee(TextView titleView, boolean postSelect) {
+        if (titleView == null) {
+            return;
+        }
+        titleView.setEllipsize(TextUtils.TruncateAt.MARQUEE);
+        titleView.setHorizontalFadingEdgeEnabled(true);
+        titleView.setSingleLine();
+        titleView.setMarqueeRepeatLimit(-1);
+        titleView.setHorizontallyScrolling(true);
+        if (postSelect) {
+            titleView.post(() -> titleView.setSelected(true));
+        } else {
+            titleView.setSelected(true);
+        }
+    }
 
-        findAndHookMethod(mItemIcon, "onFinishInflate", new IMethodHook() {
-            @Override
-            public void after(HookParam param) {
-                try {
-                    mTitle = (TextView) getObjectField(param.getThisObject(), "mTitleView");
-                } catch (Throwable t) {
-                    mTitle = (TextView) param.getThisObject();
-                }
-                if (mTitle == null) return;
+    private void hookCommon(boolean postOnInflate) {
+        Class<?> itemIconClass = findClassIfExists("com.miui.home.launcher.ItemIcon");
+        Class<?> shortcutIconClass = findClassIfExists("com.miui.home.launcher.ShortcutIcon");
 
-                mTitle.setEllipsize(TextUtils.TruncateAt.MARQUEE);
-                mTitle.setHorizontalFadingEdgeEnabled(true);
-                mTitle.setSingleLine();
-                mTitle.setMarqueeRepeatLimit(-1);
-                mTitle.setSelected(true);
-                mTitle.setHorizontallyScrolling(true);
-            }
-        });
-
-        if (mShortcutIcon != null) {
-            findAndHookMethod(mShortcutIcon, "setTitle", CharSequence.class, new IMethodHook() {
+        if (itemIconClass != null && findMethodExactIfExists(itemIconClass, "onFinishInflate") != null) {
+            findAndHookMethod(itemIconClass, "onFinishInflate", new IMethodHook() {
                 @Override
                 public void after(HookParam param) {
-                    mTitle = (TextView) param.getThisObject();
-                    if (mTitle == null) return;
-
-                    mTitle.setEllipsize(TextUtils.TruncateAt.MARQUEE);
-                    mTitle.setHorizontalFadingEdgeEnabled(true);
-                    mTitle.setSingleLine();
-                    mTitle.setMarqueeRepeatLimit(-1);
-                    mTitle.setHorizontallyScrolling(true);
-                    mTitle.post(() -> mTitle.setSelected(true));
+                    TextView titleView = null;
+                    if (findFieldIfExists(param.getThisObject().getClass(), "mTitleView") != null) {
+                        Object fieldValue = getObjectField(param.getThisObject(), "mTitleView");
+                        if (fieldValue instanceof TextView tv) {
+                            titleView = tv;
+                        }
+                    } else if (param.getThisObject() instanceof TextView tv) {
+                        titleView = tv;
+                    }
+                    applyMarquee(titleView, postOnInflate);
                 }
             });
         }
+
+        if (shortcutIconClass != null && findMethodExactIfExists(shortcutIconClass, "setTitle", CharSequence.class) != null) {
+            findAndHookMethod(shortcutIconClass, "setTitle", CharSequence.class, new IMethodHook() {
+                @Override
+                public void after(HookParam param) {
+                    if (param.getThisObject() instanceof TextView titleView) {
+                        applyMarquee(titleView, true);
+                    }
+                }
+            });
+        }
+    }
+
+    @Version(isPad = true, min = 450000000)
+    private void initPadHook() {
+        hookCommon(false);
     }
 
     @Override
@@ -81,40 +92,6 @@ public class TitleMarquee extends HomeBaseHookNew {
             initPadHook();
             return;
         }
-
-        Class<?> mItemIcon = findClassIfExists("com.miui.home.ItemIcon");
-        Class<?> mShortcutIcon = findClassIfExists("com.miui.home.launcher.ShortcutIcon");
-
-        findAndHookMethod(mItemIcon, "onFinishInflate", new IMethodHook() {
-            @Override
-            public void after(HookParam param) {
-                mTitleView = (TextView) getObjectField(param.getThisObject(), "mTitleView");
-                if (mTitleView == null) return;
-
-                mTitleView.setEllipsize(TextUtils.TruncateAt.MARQUEE);
-                mTitleView.setHorizontalFadingEdgeEnabled(true);
-                mTitleView.setSingleLine();
-                mTitleView.setMarqueeRepeatLimit(-1);
-                mTitleView.setHorizontallyScrolling(true);
-                mTitleView.post(() -> mTitleView.setSelected(true));
-            }
-        });
-
-        if (mShortcutIcon != null) {
-            findAndHookMethod(mShortcutIcon, "setTitle", CharSequence.class, new IMethodHook() {
-                @Override
-                public void after(HookParam param) {
-                    mTitle = (TextView) param.getThisObject();
-                    if (mTitle == null) return;
-
-                    mTitle.setEllipsize(TextUtils.TruncateAt.MARQUEE);
-                    mTitle.setHorizontalFadingEdgeEnabled(true);
-                    mTitle.setSingleLine();
-                    mTitle.setMarqueeRepeatLimit(-1);
-                    mTitle.setHorizontallyScrolling(true);
-                    mTitle.post(() -> mTitle.setSelected(true));
-                }
-            });
-        }
+        hookCommon(true);
     }
 }

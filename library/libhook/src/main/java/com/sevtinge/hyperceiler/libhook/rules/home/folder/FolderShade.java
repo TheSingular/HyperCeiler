@@ -35,33 +35,38 @@ import com.sevtinge.hyperceiler.common.log.XposedLog;
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge;
 import com.sevtinge.hyperceiler.libhook.appbase.mihome.HomeBaseHookNew;
 import com.sevtinge.hyperceiler.libhook.appbase.mihome.Version;
-import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
+import com.sevtinge.hyperceiler.libhook.utils.api.ThreadPoolManager;
 
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
+import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
 public class FolderShade extends HomeBaseHookNew {
 
     private Class<?> mWallpaperUtilsCls = null;
-    private boolean isLight = false;
+    private volatile boolean isLight = false;
 
     @Version(isPad = false, min = 600000000)
     private void initOS3Hook() {
-        hook("com.miui.home.folder.FolderCling");
+        hook("com.miui.home.folder.FolderCling", "com.miui.home.folder.FolderView");
     }
 
     @Override
     public void initBase() {
-        hook("com.miui.home.launcher.FolderCling");
+        hook("com.miui.home.launcher.FolderCling", "com.miui.home.launcher.Folder");
     }
 
-    private void hook(String clazz) {
+    private void hook(String folderClingClassName, String folderClassName) {
+        Class<?> folderClingCls = findClassIfExists(folderClingClassName);
+        if (folderClingCls == null) {
+            return;
+        }
         mWallpaperUtilsCls = findClassIfExists("com.miui.home.launcher.WallpaperUtils");
 
         IMethodHook hook = new IMethodHook() {
             @Override
             public void after(HookParam param) {
                 View folder = (View) param.getThisObject();
-                new Thread(() -> {
+                ThreadPoolManager.execute(() -> {
                     try {
                         Context context = folder.getContext();
                         int opt = PrefsBridge.getStringAsInt("prefs_key_home_folder_shade", 0);
@@ -92,25 +97,51 @@ public class FolderShade extends HomeBaseHookNew {
                     } catch (Throwable t) {
                         XposedLog.w(TAG, getPackageName(), t);
                     }
-                }).start();
+                });
             }
         };
 
-        hookAllConstructors(clazz, hook);
-        findAndHookMethod(clazz, "onWallpaperColorChanged", hook);
-        findAndHookMethod(clazz, "updateLayout", boolean.class, hook);
+        hookAllConstructors(folderClingCls, hook);
+        if (findMethodExactIfExists(folderClingCls, "onWallpaperColorChanged") != null) {
+            findAndHookMethod(folderClingCls, "onWallpaperColorChanged", hook);
+        }
+        if (findMethodExactIfExists(folderClingCls, "updateLayout", boolean.class) != null) {
+            findAndHookMethod(folderClingCls, "updateLayout", boolean.class, hook);
+        }
 
-        findAndHookMethod("com.miui.home.launcher.Folder", "setBackgroundAlpha", float.class, new IMethodHook() {
-            @Override
-            public void after(HookParam param) {
-                int opt = PrefsBridge.getStringAsInt("home_folder_shade", 0);
-                Object mLauncher = getObjectField(param.getThisObject(), "mLauncher");
-                View folderCling = (View) callMethod(mLauncher, "getFolderCling");
-                if (opt == 1 || mLauncher == null || folderCling == null) return;
-                Drawable bkg = folderCling.getBackground();
-                if (bkg != null) bkg.setAlpha(Math.round((float) param.getArgs()[0] * 255));
+        Class<?> folderCls = findClassIfExists(folderClassName);
+        if (folderCls == null) {
+            folderCls = findClassIfExists("com.miui.home.launcher.Folder");
+        }
+        if (folderCls != null) {
+            IMethodHook alphaHook = new IMethodHook() {
+                @Override
+                public void after(HookParam param) {
+                    int opt = PrefsBridge.getStringAsInt("home_folder_shade", 0);
+                    if (opt == 1) {
+                        return;
+                    }
+                    Object mLauncher = getObjectField(param.getThisObject(), "mLauncher");
+                    if (mLauncher == null) {
+                        return;
+                    }
+                    View folderCling = (View) callMethod(mLauncher, "getFolderCling");
+                    if (folderCling == null) {
+                        return;
+                    }
+                    Drawable bkg = folderCling.getBackground();
+                    if (bkg != null) {
+                        bkg.setAlpha(Math.round((float) param.getArgs()[0] * 255));
+                    }
+                }
+            };
+
+            if (findMethodExactIfExists(folderCls, "setBackgroundAlpha", float.class) != null) {
+                findAndHookMethod(folderCls, "setBackgroundAlpha", float.class, alphaHook);
+            } else if (findMethodExactIfExists(folderCls, "setContentAlpha", float.class) != null) {
+                findAndHookMethod(folderCls, "setContentAlpha", float.class, alphaHook);
             }
-        });
+        }
     }
 
     @NonNull

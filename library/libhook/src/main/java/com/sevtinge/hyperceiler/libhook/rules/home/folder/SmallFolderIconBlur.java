@@ -18,146 +18,190 @@
 */
 package com.sevtinge.hyperceiler.libhook.rules.home.folder;
 
-import static com.sevtinge.hyperceiler.libhook.base.BaseHook.getAdditionalInstanceField;
-import static com.sevtinge.hyperceiler.libhook.base.BaseHook.setAdditionalInstanceField;
-
 import android.content.Context;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge;
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
-import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 import com.sevtinge.hyperceiler.libhook.utils.api.DisplayUtils;
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.blur.BlurUtils;
 
+import java.util.Collections;
+import java.util.Map;
+import java.util.WeakHashMap;
+
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
+import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
 public class SmallFolderIconBlur extends BaseHook {
 
-    boolean isShowEditPanel;
-    Class<?> mLauncher;
-    Class<?> mFolderInfo;
-    Class<?> mFolderIcon;
-    Class<?> mFolderIcon1x1;
-    Class<?> mLauncherState;
-    Class<?> mDragView;
+    private volatile boolean isShowEditPanel;
+    private final Map<FrameLayout, ImageView> mTrackedBlurs = Collections.synchronizedMap(new WeakHashMap<>());
 
-    int mFolderIconSize;
-    ImageView mIconImageView;
+    private void updateEditModeVisibility(boolean showEditPanel) {
+        isShowEditPanel = showEditPanel;
+        synchronized (mTrackedBlurs) {
+            for (Map.Entry<FrameLayout, ImageView> entry : mTrackedBlurs.entrySet()) {
+                FrameLayout dockBlur = entry.getKey();
+                ImageView iconView = entry.getValue();
+                if (dockBlur != null) {
+                    dockBlur.setVisibility(showEditPanel ? View.GONE : View.VISIBLE);
+                }
+                if (iconView != null) {
+                    iconView.setVisibility(showEditPanel ? View.VISIBLE : View.GONE);
+                }
+            }
+        }
+    }
+
+    private void setAllDockBlurVisibility(int visibility) {
+        synchronized (mTrackedBlurs) {
+            for (FrameLayout dockBlur : mTrackedBlurs.keySet()) {
+                if (dockBlur != null) {
+                    dockBlur.setVisibility(visibility);
+                }
+            }
+        }
+    }
+
+    private ImageView resolveIconImageView(Object folderIcon) {
+        if (findFieldIfExists(folderIcon.getClass(), "mImageView") != null) {
+            Object v = getObjectField(folderIcon, "mImageView");
+            if (v instanceof ImageView iv) {
+                return iv;
+            }
+        }
+        if (findFieldIfExists(folderIcon.getClass(), "mIconImageView") != null) {
+            Object v = getObjectField(folderIcon, "mIconImageView");
+            if (v instanceof ImageView iv) {
+                return iv;
+            }
+        }
+        return null;
+    }
 
     @Override
     public void init() {
+        Class<?> launcherCls = findClassIfExists("com.miui.home.launcher.Launcher");
+        Class<?> folderIconCls = findClassIfExists("com.miui.home.launcher.FolderIcon");
+        Class<?> folderIcon1x1Cls = findClassIfExists("com.miui.home.launcher.folder.FolderIcon1x1");
+        Class<?> launcherStateCls = findClassIfExists("com.miui.home.launcher.LauncherState");
+        if (launcherCls == null || folderIconCls == null) {
+            return;
+        }
 
-        mLauncher = findClassIfExists("com.miui.home.launcher.Launcher");
-        mFolderInfo = findClassIfExists("com.miui.home.launcher.FolderInfo");
-        mFolderIcon = findClassIfExists("com.miui.home.launcher.FolderIcon");
-        mFolderIcon1x1 = findClassIfExists("com.miui.home.launcher.folder.FolderIcon1x1");
-        mLauncherState = findClassIfExists("com.miui.home.launcher.LauncherState");
-        mDragView = findClassIfExists("com.miui.home.launcher.DragView");
-
-        hookAllConstructors(mFolderIcon, new IMethodHook() {
+        hookAllConstructors(folderIconCls, new IMethodHook() {
             @Override
             public void after(HookParam param) {
-                Context mContext = (Context) getObjectField(param.getThisObject(), "mContext");
-                try {
-                    mIconImageView = (ImageView) getObjectField(param.getThisObject(), "mImageView");
-                } catch (Exception e) {
-                    mIconImageView = (ImageView) getObjectField(param.getThisObject(), "mIconImageView");
+                Context context = (Context) getObjectField(param.getThisObject(), "mContext");
+                Object dockBlur = getAdditionalInstanceField(param.getThisObject(), "mDockBlur");
+                if (dockBlur != null || context == null) {
+                    return;
                 }
-
-                FrameLayout mDockBlur = (FrameLayout) getAdditionalInstanceField(param.getThisObject(), "mDockBlur");
-                if (mDockBlur != null) return;
-                mDockBlur = new FrameLayout(mContext);
-                setAdditionalInstanceField(param.getThisObject(), "mDockBlur", mDockBlur);
+                setAdditionalInstanceField(param.getThisObject(), "mDockBlur", new FrameLayout(context));
             }
         });
 
-        IMethodHook mDockBlur = new IMethodHook() {
+        Class<?> editModeStateCls = findClassIfExists("com.miui.home.launcher.compat.EditModeViewVisibilityAnimConfig$State");
+        if (editModeStateCls != null && findMethodExactIfExists(launcherCls, "changeEditPanel", editModeStateCls) != null) {
+            findAndHookMethod(launcherCls, "changeEditPanel", editModeStateCls, new IMethodHook() {
+                @Override
+                public void after(HookParam param) {
+                    Object state = param.getArgs()[0];
+                    if (state == null) {
+                        return;
+                    }
+                    boolean isShow = Boolean.TRUE.equals(callMethod(state, "isShow"));
+                    updateEditModeVisibility(!isShow);
+                }
+            });
+        } else if (findMethodExactIfExists(launcherCls, "showEditPanel", boolean.class) != null) {
+            findAndHookMethod(launcherCls, "showEditPanel", boolean.class, new IMethodHook() {
+                @Override
+                public void after(HookParam param) {
+                    updateEditModeVisibility((boolean) param.getArgs()[0]);
+                }
+            });
+        }
+
+        hookAllMethods(launcherCls, "openFolder", new IMethodHook() {
             @Override
             public void after(HookParam param) {
-                try {
-                    mIconImageView = (ImageView) getObjectField(param.getThisObject(), "mImageView");
-                } catch (Exception e) {
-                    mIconImageView = (ImageView) getObjectField(param.getThisObject(), "mIconImageView");
+                setAllDockBlurVisibility(View.GONE);
+            }
+        });
+
+        if (findMethodExactIfExists(launcherCls, "closeFolder", boolean.class) != null) {
+            findAndHookMethod(launcherCls, "closeFolder", boolean.class, new IMethodHook() {
+                @Override
+                public void after(HookParam param) {
+                    if (!isShowEditPanel) {
+                        setAllDockBlurVisibility(View.VISIBLE);
+                    }
+                }
+            });
+        }
+
+        if (launcherStateCls != null && findMethodExactIfExists(launcherCls, "onStateSetStart", launcherStateCls) != null) {
+            findAndHookMethod(launcherCls, "onStateSetStart", launcherStateCls, new IMethodHook() {
+                @Override
+                public void after(HookParam param) {
+                    Object state = param.getArgs()[0];
+                    if (state == null) {
+                        return;
+                    }
+                    String stateName = state.getClass().getSimpleName();
+                    boolean isHomeState = "LauncherState".equals(stateName) || "NormalState".equals(stateName);
+                    setAllDockBlurVisibility(isHomeState && !isShowEditPanel ? View.VISIBLE : View.GONE);
+                }
+            });
+        }
+
+        IMethodHook dockBlurHook = new IMethodHook() {
+            @Override
+            public void after(HookParam param) {
+                ImageView iconImageView = resolveIconImageView(param.getThisObject());
+                if (iconImageView == null) {
+                    return;
+                }
+                if (!(iconImageView.getParent() instanceof FrameLayout iconContainer)) {
+                    return;
                 }
 
-                Context mContext = mIconImageView.getContext();
-                mFolderIconSize = DisplayUtils.dp2px(PrefsBridge.getInt("home_small_folder_icon_bg_size", 56));
+                Context context = iconImageView.getContext();
+                int folderIconSize = DisplayUtils.dp2px(PrefsBridge.getInt("home_small_folder_icon_bg_size", 56));
+                FrameLayout dockBlur = (FrameLayout) getAdditionalInstanceField(param.getThisObject(), "mDockBlur");
+                if (dockBlur == null) {
+                    dockBlur = new FrameLayout(context);
+                    setAdditionalInstanceField(param.getThisObject(), "mDockBlur", dockBlur);
+                }
+                if (dockBlur.getParent() instanceof ViewGroup parent) {
+                    parent.removeView(dockBlur);
+                }
+                dockBlur.removeAllViews();
 
-                FrameLayout mIconContainer = (FrameLayout) mIconImageView.getParent();
-                FrameLayout mDockBlur = (FrameLayout) getAdditionalInstanceField(param.getThisObject(), "mDockBlur");
-                FrameLayout view = new FrameLayout(mContext);
-
-                mIconImageView.setVisibility(View.GONE);
-                mDockBlur.addView(view);
-                new BlurUtils(mDockBlur, "home_small_folder_icon_bg_custom");
-                mIconContainer.addView(mDockBlur, 0);
-                FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) mDockBlur.getLayoutParams();
+                FrameLayout innerView = new FrameLayout(context);
+                iconImageView.setVisibility(View.GONE);
+                dockBlur.addView(innerView);
+                new BlurUtils(dockBlur, "home_small_folder_icon_bg_custom");
+                iconContainer.addView(dockBlur, 0);
+                FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) dockBlur.getLayoutParams();
                 lp.gravity = Gravity.CENTER;
-                lp.height = mFolderIconSize;
-                lp.width = mFolderIconSize;
-
-                findAndHookMethod(mLauncher, "showEditPanel", boolean.class, new IMethodHook() {
-                    @Override
-                    public void after(HookParam param) {
-                        isShowEditPanel = (boolean) param.getArgs()[0];
-                        if (isShowEditPanel) {
-                            mDockBlur.setVisibility(View.GONE);
-                            mIconImageView.setVisibility(View.VISIBLE);
-                        } else {
-                            mDockBlur.setVisibility(View.VISIBLE);
-                            mIconImageView.setVisibility(View.GONE);
-                        }
-                    }
-                });
-
-                findAndHookMethod(mLauncher, "openFolder", mFolderInfo, View.class, new IMethodHook() {
-                    @Override
-                    public void after(HookParam param) {
-                        mDockBlur.setVisibility(View.GONE);
-                    }
-                });
-
-                findAndHookMethod(mLauncher, "closeFolder", boolean.class, new IMethodHook() {
-                    @Override
-                    public void after(HookParam param) {
-                        if (!isShowEditPanel) mDockBlur.setVisibility(View.VISIBLE);
-                    }
-                });
-
-                findAndHookMethod(mLauncher, "onStateSetStart", mLauncherState, new IMethodHook() {
-                    @Override
-                    public void after(HookParam param) {
-                        Boolean mLauncherState = param.getArgs()[0].getClass().getSimpleName().equals("LauncherState");
-                        Boolean mNormalState = param.getArgs()[0].getClass().getSimpleName().equals("NormalState");
-
-                        if (mLauncherState || mNormalState) {
-                            mDockBlur.setVisibility(View.VISIBLE);
-                        } else {
-                            mDockBlur.setVisibility(View.GONE);
-                        }
-                    }
-                });
+                lp.height = folderIconSize;
+                lp.width = folderIconSize;
+                dockBlur.setLayoutParams(lp);
+                mTrackedBlurs.put(dockBlur, iconImageView);
             }
         };
 
-
-        try {
-            findAndHookMethod(mFolderIcon1x1, "onFinishInflate", mDockBlur);
-        } catch (Exception e) {
-            findAndHookMethod(mFolderIcon, "onFinishInflate", mDockBlur);
+        if (folderIcon1x1Cls != null && findMethodExactIfExists(folderIcon1x1Cls, "onFinishInflate") != null) {
+            findAndHookMethod(folderIcon1x1Cls, "onFinishInflate", dockBlurHook);
+        } else if (findMethodExactIfExists(folderIconCls, "onFinishInflate") != null) {
+            findAndHookMethod(folderIconCls, "onFinishInflate", dockBlurHook);
         }
-
-        /*hookAllMethods(mDragView, "showWithAnim", new IMethodHook() {
-                @Override
-                public void after(HookParam param) {
-                View dragView = (View) param.getThisObject();
-                dragView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
-                Object mDragInfo = getObjectField(param.getThisObject(), "mDragInfo");
-            }
-        });*/
     }
 }

@@ -20,31 +20,49 @@ package com.sevtinge.hyperceiler.libhook.rules.home.recent;
 
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge;
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
-import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
+import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
 public class ShowLaunch extends BaseHook {
-    //from XiaomiHelper by HowieHChen
+    // from XiaomiHelper by HowieHChen
     @Override
     public void init() {
-        findAndHookMethod("com.miui.home.recents.NavStubView", "changeAlphaScaleForFsGesture", float.class, float.class, new IMethodHook(){
-            @Override
-            public void before(HookParam param) {
-                param.getArgs()[0] = (1.0f - (float) PrefsBridge.getInt("home_recent_show_launch_alpha", 100) / 100) * (float) param.getArgs()[0] + (float) PrefsBridge.getInt("home_recent_show_launch_alpha", 100) / 100;
+        Class<?> navStubViewClass = findClassIfExists("com.miui.home.recents.NavStubView");
+        if (navStubViewClass != null
+            && findMethodExactIfExists(navStubViewClass, "changeAlphaScaleForFsGesture", float.class, float.class) != null) {
+            findAndHookMethod(navStubViewClass, "changeAlphaScaleForFsGesture", float.class, float.class, new IMethodHook() {
+                @Override
+                public void before(HookParam param) {
+                    float alphaRatio = PrefsBridge.getInt("home_recent_show_launch_alpha", 100) / 100f;
+                    float currentAlpha = (float) param.getArgs()[0];
+                    param.getArgs()[0] = (1.0f - alphaRatio) * currentAlpha + alphaRatio;
+                }
+            });
+        }
+
+        Class<?> overviewStateClass = findClassIfExists("com.miui.home.recents.OverviewState");
+        if (overviewStateClass != null) {
+            if (findMethodExactIfExists(overviewStateClass, "getShortcutMenuLayerAlpha") != null) {
+                findAndHookMethod(overviewStateClass, "getShortcutMenuLayerAlpha", new IMethodHook() {
+                    @Override
+                    public void after(HookParam param) {
+                        if (!(param.getResult() instanceof Float originalAlpha)) {
+                            return;
+                        }
+                        float alphaRatio = PrefsBridge.getInt("home_recent_show_launch_alpha", 100) / 100f;
+                        param.setResult((1.0f - alphaRatio) * originalAlpha + alphaRatio);
+                    }
+                });
             }
-        });
-        findAndHookMethod("com.miui.home.recents.OverviewState", "getShortcutMenuLayerAlpha", new IMethodHook(){
-            @Override
-            public void before(HookParam param) {
-                param.setResult((1.0f - (float) PrefsBridge.getInt("home_recent_show_launch_alpha", 100) / 100) * (float) param.getResult() + (float) PrefsBridge.getInt("home_recent_show_launch_alpha", 100) / 100);
+            if (findMethodExactIfExists(overviewStateClass, "getShortcutMenuLayerScale") != null) {
+                findAndHookMethod(overviewStateClass, "getShortcutMenuLayerScale", new IMethodHook() {
+                    @Override
+                    public void before(HookParam param) {
+                        param.setResult(PrefsBridge.getInt("home_recent_show_launch_size", 95) / 100f);
+                    }
+                });
             }
-        });
-        findAndHookMethod("com.miui.home.recents.OverviewState", "getShortcutMenuLayerScale", new IMethodHook(){
-            @Override
-            public void before(HookParam param) {
-                param.setResult((float) PrefsBridge.getInt("home_recent_show_launch_size", 95) / 100);
-            }
-        });
+        }
     }
 }

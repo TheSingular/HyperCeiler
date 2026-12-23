@@ -18,10 +18,6 @@
 */
 package com.sevtinge.hyperceiler.libhook.rules.home.dock;
 
-import android.app.Activity;
-import android.content.Context;
-import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -30,134 +26,157 @@ import android.widget.FrameLayout;
 
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge;
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
-import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 import com.sevtinge.hyperceiler.libhook.utils.api.DisplayUtils;
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.blur.BlurUtils;
 
+import java.lang.ref.WeakReference;
+
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
+import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
 public class DockCustom extends BaseHook {
+    private static final String DOCK_VIEW_TAG = "hyperceiler_dock_custom";
 
-    FrameLayout mDockView;
+    private volatile WeakReference<FrameLayout> mDockViewRef = new WeakReference<>(null);
+    private volatile boolean isFolderShowing;
+    private volatile boolean isShowEditPanel;
 
-    boolean isFolderShowing;
-    boolean isShowEditPanel;
-    boolean isRecentShowing;
-
-    Class<?> mLauncherCls;
-    Class<?> mLauncherStateCls;
-    Class<?> mDeviceConfigCls;
-    Class<?> mFolderInfo;
-    Class<?> mBlurUtils;
+    private void setDockVisibility(int visibility) {
+        FrameLayout dockView = mDockViewRef.get();
+        if (dockView != null) {
+            dockView.setVisibility(visibility);
+        }
+    }
 
     @Override
     public void init() {
-        mLauncherCls = findClassIfExists("com.miui.home.launcher.Launcher");
-        mLauncherStateCls = findClassIfExists("com.miui.home.launcher.LauncherState");
-        mDeviceConfigCls = findClassIfExists("com.miui.home.launcher.DeviceConfig");
-        mFolderInfo = findClassIfExists("com.miui.home.launcher.FolderInfo");
-        mBlurUtils = findClassIfExists("com.miui.home.launcher.common.BlurUtils");
+        Class<?> launcherCls = findClassIfExists("com.miui.home.launcher.Launcher");
+        Class<?> launcherStateCls = findClassIfExists("com.miui.home.launcher.LauncherState");
+        Class<?> blurUtilsCls = findClassIfExists("com.miui.home.launcher.common.BlurUtils");
+        if (launcherCls == null) {
+            return;
+        }
 
-
-        findAndHookMethod(mLauncherCls, "onCreate", Bundle.class, new IMethodHook() {
+        findAndHookMethod(launcherCls, "onCreate", Bundle.class, new IMethodHook() {
             @Override
             public void after(HookParam param) {
-                Activity mActivity = (Activity) param.getThisObject();
-
-                FrameLayout mSearchBarContainer = (FrameLayout) callMethod(param.getThisObject(), "getSearchBarContainer");
-                FrameLayout mSearchEdgeLayout = (FrameLayout) mSearchBarContainer.getParent();
-
-                int mDockHeight = DisplayUtils.dp2px(PrefsBridge.getInt("home_dock_bg_height", 80));
-                int mDockMargin = DisplayUtils.dp2px(PrefsBridge.getInt("home_dock_bg_margin_horizontal", 30));
-                int mDockBottomMargin = DisplayUtils.dp2px(PrefsBridge.getInt("home_dock_bg_margin_bottom", 30));
-
-                mDockView = new FrameLayout(mSearchBarContainer.getContext());
-                FrameLayout.LayoutParams layoutParams = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, mDockHeight);
-                layoutParams.gravity = Gravity.BOTTOM;
-                layoutParams.setMargins(mDockMargin, 0, mDockMargin, mDockBottomMargin);
-                mDockView.setLayoutParams(layoutParams);
-                mSearchEdgeLayout.addView(mDockView, 0);
-
-                new BlurUtils(mDockView, "home_dock_bg_custom");
-
-
-                findAndHookMethod(mLauncherCls, "isFolderShowing", new IMethodHook() {
-                    @Override
-                    public void after(HookParam param) {
-                        isFolderShowing = (boolean) param.getResult();
-                    }
-                });
-
-                findAndHookMethod(mLauncherCls, "showEditPanel", boolean.class, new IMethodHook() {
-                    @Override
-                    public void after(HookParam param) {
-                        isShowEditPanel = (boolean) param.getArgs()[0];
-                        mDockView.setVisibility(isShowEditPanel ? View.GONE : View.VISIBLE);
-                    }
-                });
-
-                findAndHookMethod(mLauncherCls, "openFolder", mFolderInfo, View.class, new IMethodHook() {
-                    @Override
-                    public void after(HookParam param) {
-                        mDockView.setVisibility(View.GONE);
-                    }
-                });
-
-                findAndHookMethod(mLauncherCls, "closeFolder", boolean.class, new IMethodHook() {
-                    @Override
-                    public void after(HookParam param) {
-                        if (!isShowEditPanel) mDockView.setVisibility(View.VISIBLE);
-                    }
-                });
-
-                findAndHookMethod(mBlurUtils, "fastBlurWhenEnterRecents", mLauncherCls, mLauncherStateCls, boolean.class, new IMethodHook() {
-                    @Override
-                    public void after(HookParam param) {
-                        mDockView.setVisibility(View.GONE);
-                    }
-                });
-            }
-        });
-
-        findAndHookMethod(mLauncherCls, "onStateSetStart", mLauncherStateCls, new IMethodHook() {
-            @Override
-            public void after(HookParam param) {
-                Boolean mLauncherState = param.getArgs()[0].getClass().getSimpleName().equals("LauncherState");
-                Boolean mNormalState = param.getArgs()[0].getClass().getSimpleName().equals("NormalState");
-
-                if ((mLauncherState || mNormalState) && !isFolderShowing && !isShowEditPanel) {
-                    mDockView.setVisibility(View.VISIBLE);
-                } else {
-                    mDockView.setVisibility(View.GONE);
+                Object searchBarObj = callMethod(param.getThisObject(), "getSearchBarContainer");
+                if (!(searchBarObj instanceof FrameLayout searchBarContainer)) {
+                    return;
                 }
+                if (!(searchBarContainer.getParent() instanceof ViewGroup searchEdgeLayout)) {
+                    return;
+                }
+                View existing = searchEdgeLayout.findViewWithTag(DOCK_VIEW_TAG);
+                if (existing != null) {
+                    searchEdgeLayout.removeView(existing);
+                }
+
+                int dockHeight = DisplayUtils.dp2px(PrefsBridge.getInt("home_dock_bg_height", 80));
+                int dockMargin = DisplayUtils.dp2px(PrefsBridge.getInt("home_dock_bg_margin_horizontal", 30));
+                int dockBottomMargin = DisplayUtils.dp2px(PrefsBridge.getInt("home_dock_bg_margin_bottom", 30));
+
+                FrameLayout dockView = new FrameLayout(searchBarContainer.getContext());
+                dockView.setTag(DOCK_VIEW_TAG);
+                FrameLayout.LayoutParams layoutParams =
+                    new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dockHeight);
+                layoutParams.gravity = Gravity.BOTTOM;
+                layoutParams.setMargins(dockMargin, 0, dockMargin, dockBottomMargin);
+                dockView.setLayoutParams(layoutParams);
+                searchEdgeLayout.addView(dockView, 0);
+
+                new BlurUtils(dockView, "home_dock_bg_custom");
+                mDockViewRef = new WeakReference<>(dockView);
             }
         });
 
-
-        /*findAndHookMethod(mDeviceConfigCls,"calcHotSeatsMarginTop", Context.class, boolean.class, new IMethodHook() {
+        String folderStateMethod =
+            findMethodExactIfExists(launcherCls, "isFolderOpened") != null
+                ? "isFolderOpened"
+                : (findMethodExactIfExists(launcherCls, "isFolderShowing") != null ? "isFolderShowing" : null);
+        if (folderStateMethod != null) {
+            findAndHookMethod(launcherCls, folderStateMethod, new IMethodHook() {
                 @Override
-                public void before(HookParam param) {
-                Context context = (Context) param.getArgs()[0];
-                param.setResult(DisplayUtils.dip2px(context, PrefsBridge.getInt("home_dock_margin_top",25)));
+                public void after(HookParam param) {
+                    if (param.getResult() instanceof Boolean opened) {
+                        isFolderShowing = opened;
+                    }
+                }
+            });
+        }
+
+        Class<?> editModeStateCls = findClassIfExists("com.miui.home.launcher.compat.EditModeViewVisibilityAnimConfig$State");
+        if (editModeStateCls != null && findMethodExactIfExists(launcherCls, "changeEditPanel", editModeStateCls) != null) {
+            findAndHookMethod(launcherCls, "changeEditPanel", editModeStateCls, new IMethodHook() {
+                @Override
+                public void after(HookParam param) {
+                    Object state = param.getArgs()[0];
+                    if (state == null) {
+                        return;
+                    }
+                    boolean isShow = Boolean.TRUE.equals(callMethod(state, "isShow"));
+                    isShowEditPanel = !isShow;
+                    setDockVisibility(isShowEditPanel ? View.GONE : View.VISIBLE);
+                }
+            });
+        } else if (findMethodExactIfExists(launcherCls, "showEditPanel", boolean.class) != null) {
+            findAndHookMethod(launcherCls, "showEditPanel", boolean.class, new IMethodHook() {
+                @Override
+                public void after(HookParam param) {
+                    isShowEditPanel = (boolean) param.getArgs()[0];
+                    setDockVisibility(isShowEditPanel ? View.GONE : View.VISIBLE);
+                }
+            });
+        }
+
+        hookAllMethods(launcherCls, "openFolder", new IMethodHook() {
+            @Override
+            public void after(HookParam param) {
+                isFolderShowing = true;
+                setDockVisibility(View.GONE);
             }
         });
 
-        findAndHookMethod(mDeviceConfigCls,"calcHotSeatsMarginBottom", Context.class, boolean.class, boolean.class, new IMethodHook() {
+        if (findMethodExactIfExists(launcherCls, "closeFolder", boolean.class) != null) {
+            findAndHookMethod(launcherCls, "closeFolder", boolean.class, new IMethodHook() {
                 @Override
-                public void before(HookParam param) {
-                Context context = (Context) param.getArgs()[0];
-                param.setResult(DisplayUtils.dip2px(context, PrefsBridge.getInt("home_dock_icon_margin_bottom",90)));
-            }
-        });*/
+                public void after(HookParam param) {
+                    isFolderShowing = false;
+                    if (!isShowEditPanel) {
+                        setDockVisibility(View.VISIBLE);
+                    }
+                }
+            });
+        }
+
+        if (blurUtilsCls != null
+            && launcherStateCls != null
+            && findMethodExactIfExists(blurUtilsCls, "fastBlurWhenEnterRecents", launcherCls, launcherStateCls, boolean.class) != null) {
+            findAndHookMethod(blurUtilsCls, "fastBlurWhenEnterRecents", launcherCls, launcherStateCls, boolean.class, new IMethodHook() {
+                @Override
+                public void after(HookParam param) {
+                    setDockVisibility(View.GONE);
+                }
+            });
+        }
+
+        if (launcherStateCls != null && findMethodExactIfExists(launcherCls, "onStateSetStart", launcherStateCls) != null) {
+            findAndHookMethod(launcherCls, "onStateSetStart", launcherStateCls, new IMethodHook() {
+                @Override
+                public void after(HookParam param) {
+                    Object state = param.getArgs()[0];
+                    if (state == null) {
+                        return;
+                    }
+                    String stateName = state.getClass().getSimpleName();
+                    boolean isHomeState = "LauncherState".equals(stateName) || "NormalState".equals(stateName);
+                    if (isHomeState && !isFolderShowing && !isShowEditPanel) {
+                        setDockVisibility(View.VISIBLE);
+                    } else {
+                        setDockVisibility(View.GONE);
+                    }
+                }
+            });
+        }
     }
-
-
-    public GradientDrawable getDockBackground(Context context) {
-        GradientDrawable mDockBackground = new GradientDrawable();
-        mDockBackground.setShape(GradientDrawable.RECTANGLE);
-        mDockBackground.setColor(Color.argb(60, 255, 255, 255));
-        mDockBackground.setCornerRadius(DisplayUtils.dp2px(22));
-        return mDockBackground;
-    }
-
 }

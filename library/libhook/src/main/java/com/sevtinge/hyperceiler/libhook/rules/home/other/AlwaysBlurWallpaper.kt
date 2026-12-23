@@ -20,18 +20,19 @@ package com.sevtinge.hyperceiler.libhook.rules.home.other
 
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
-import io.github.lingqiqi5211.ezhooktool.core.findMethod
-import io.github.lingqiqi5211.ezhooktool.core.loadClass
+import io.github.lingqiqi5211.ezhooktool.core.findMethodOrNull
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createBeforeHook
 
 object AlwaysBlurWallpaper : BaseHook() {
     private val value by lazy {
-        PrefsBridge.getInt("home_blur_radius", 100)
+        PrefsBridge.getInt("home_other_blur_radius", 100)
     }
 
     override fun init() {
-        loadClass("com.miui.home.launcher.common.BlurUtils").findMethod { name("fastBlur"); paramCount(4) }.createBeforeHook {
-                it.args[0] = value.toFloat() / 100
+        findClassIfExists("com.miui.home.launcher.common.BlurUtils")
+            ?.findMethodOrNull { name("fastBlur"); paramCount(4) }
+            ?.createBeforeHook {
+                it.args[0] = value.toFloat() / 100f
                 it.args[2] = true
             }
     }

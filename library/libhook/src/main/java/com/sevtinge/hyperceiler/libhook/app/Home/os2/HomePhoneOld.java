@@ -23,7 +23,6 @@ import com.sevtinge.hyperceiler.common.utils.PrefsBridge;
 import com.sevtinge.hyperceiler.libhook.base.BaseLoad;
 import com.sevtinge.hyperceiler.libhook.rules.home.AnimDurationRatio;
 import com.sevtinge.hyperceiler.libhook.rules.home.DisablePrestart;
-import com.sevtinge.hyperceiler.libhook.rules.home.FreeFormCountForHome;
 import com.sevtinge.hyperceiler.libhook.rules.home.HomePortraitReverse;
 import com.sevtinge.hyperceiler.libhook.rules.home.LockApp;
 import com.sevtinge.hyperceiler.libhook.rules.home.MaxFreeForm;
@@ -180,7 +179,7 @@ public class HomePhoneOld extends BaseLoad {
 
         // 文件夹
         initHook(FolderAutoClose.INSTANCE, PrefsBridge.getBoolean("home_folder_auto_close"));
-        initHook(new FolderShade(), PrefsBridge.getStringAsInt("home_folder_shade", 1) > 0);
+        initHook(new FolderShade(), PrefsBridge.getStringAsInt("home_folder_shade", 0) > 0);
         initHook(FolderColumns.INSTANCE, PrefsBridge.getStringAsInt("home_folder_title_pos", 0) != 0 ||
                 PrefsBridge.getBoolean("home_folder_width") ||
                 PrefsBridge.getInt("home_folder_columns", 3) != 3);
@@ -287,7 +286,6 @@ public class HomePhoneOld extends BaseLoad {
         initHook(new LargeIconCornerRadius(), PrefsBridge.getBoolean("home_large_icon_enable"));
 
         // 多小窗
-        initHook(new FreeFormCountForHome(), PrefsBridge.getBoolean("system_framework_freeform_count"));
         initHook(new MaxFreeForm(), PrefsBridge.getBoolean("system_framework_freeform_count"));
 
         // Other

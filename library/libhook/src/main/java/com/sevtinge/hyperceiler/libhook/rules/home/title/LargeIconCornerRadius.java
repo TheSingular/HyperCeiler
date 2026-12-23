@@ -44,6 +44,7 @@ public class LargeIconCornerRadius extends BaseHook {
     public void init() {
 
         mBigIconUtil = findClassIfExists("com.miui.home.launcher.bigicon.BigIconUtil");
+        if (mBigIconUtil == null) return;
 
         hookAllMethods(mBigIconUtil, "getCroppedFromCorner", new IMethodHook() {
                 @Override
@@ -75,7 +76,6 @@ public class LargeIconCornerRadius extends BaseHook {
             mCornerPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
             Rect rect = new Rect(0, 0, width, height);
             canvas.drawBitmap(bitmap, rect, rect, mCornerPaint);
-            bitmap.recycle();
             return createBitmap;
         } catch (Exception unused) {
             return bitmap;

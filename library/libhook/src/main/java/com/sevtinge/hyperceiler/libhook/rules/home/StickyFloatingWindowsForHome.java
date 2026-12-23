@@ -25,32 +25,80 @@ import android.content.IntentFilter;
 
 import com.sevtinge.hyperceiler.common.log.XposedLog;
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
-import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
+
+import java.lang.ref.WeakReference;
 
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
+import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
 public class StickyFloatingWindowsForHome extends BaseHook {
+    private static final String RECEIVER_FIELD = "hcStickyFloatingReceiver";
+
+    private void unregisterExisting(Object container) {
+        Object existing = getAdditionalInstanceField(container, RECEIVER_FIELD);
+        if (!(existing instanceof BroadcastReceiver receiver)) {
+            return;
+        }
+        setAdditionalInstanceField(container, RECEIVER_FIELD, null);
+        try {
+            Context context = (Context) callMethod(container, "getContext");
+            if (context != null) {
+                context.unregisterReceiver(receiver);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
 
     @Override
     public void init() {
-        findAndHookMethod("com.miui.home.recents.views.RecentsContainer", "onAttachedToWindow", new IMethodHook() {
+        Class<?> recentsContainerClass = findClassIfExists("com.miui.home.recents.views.RecentsContainer");
+        if (recentsContainerClass == null) {
+            return;
+        }
+
+        findAndHookMethod(recentsContainerClass, "onAttachedToWindow", new IMethodHook() {
             @Override
             public void after(HookParam param) {
-                Context mContext = (Context) callMethod(param.getThisObject(), "getContext");
-                mContext.registerReceiver(new BroadcastReceiver() {
+                Object container = param.getThisObject();
+                unregisterExisting(container);
+                Context context = (Context) callMethod(container, "getContext");
+                if (context == null) {
+                    return;
+                }
+                WeakReference<Object> containerRef = new WeakReference<>(container);
+                BroadcastReceiver receiver = new BroadcastReceiver() {
                     @Override
-                    public void onReceive(Context context, Intent intent) {
+                    public void onReceive(Context ctx, Intent intent) {
+                        Object target = containerRef.get();
+                        if (target == null || intent == null) {
+                            return;
+                        }
                         try {
                             String pkgName = intent.getStringExtra("package");
                             if (pkgName != null) {
-                                callMethod(param.getThisObject(), "dismissRecentsToLaunchTargetTaskOrHome", pkgName, true);
+                                callMethod(target, "dismissRecentsToLaunchTargetTaskOrHome", pkgName, true);
                             }
                         } catch (Throwable t) {
                             XposedLog.w(TAG, getPackageName(), t);
                         }
                     }
-                }, new IntentFilter(ACTION_PREFIX + "dismissRecentsWhenFreeWindowOpen"), Context.RECEIVER_EXPORTED);
+                };
+                context.registerReceiver(
+                    receiver,
+                    new IntentFilter(ACTION_PREFIX + "dismissRecentsWhenFreeWindowOpen"),
+                    Context.RECEIVER_EXPORTED
+                );
+                setAdditionalInstanceField(container, RECEIVER_FIELD, receiver);
             }
         });
+
+        if (findMethodExactIfExists(recentsContainerClass, "onDetachedFromWindow") != null) {
+            findAndHookMethod(recentsContainerClass, "onDetachedFromWindow", new IMethodHook() {
+                @Override
+                public void before(HookParam param) {
+                    unregisterExisting(param.getThisObject());
+                }
+            });
+        }
     }
 }

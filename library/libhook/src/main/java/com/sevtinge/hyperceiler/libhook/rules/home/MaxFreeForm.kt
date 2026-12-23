@@ -18,44 +18,54 @@
 */
 package com.sevtinge.hyperceiler.libhook.rules.home
 
-import android.util.ArraySet
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
 import io.github.lingqiqi5211.ezhooktool.core.findAllMethods
-import io.github.lingqiqi5211.ezhooktool.core.findMethod
+import io.github.lingqiqi5211.ezhooktool.core.findMethodOrNull
 import io.github.lingqiqi5211.ezhooktool.core.java.Methods
-import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getObjectFieldOrNullAs
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createHook
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createHooks
+import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getObjectFieldOrNullAs
 
 class MaxFreeForm : BaseHook() {
     override fun init() {
         // CanTaskEnterSmallWindow
         val clazzRecentsAndFSGestureUtils =
-            findClass("com.miui.home.launcher.RecentsAndFSGestureUtils")
+            findClassIfExists("com.miui.home.launcher.RecentsAndFSGestureUtils")
         val clazzSmallWindowStateHelper =
-            findClass("com.miui.home.smallwindow.SmallWindowStateHelper")
-        clazzRecentsAndFSGestureUtils.findAllMethods { name("canTaskEnterSmallWindow") }.createHooks {
-            returnConstant(true)
-        }
+            findClassIfExists("com.miui.home.smallwindow.SmallWindowStateHelper")
 
-        // CanTaskEnterMiniSmallWindow
-        clazzRecentsAndFSGestureUtils.findAllMethods { name("canTaskEnterMiniSmallWindow") }.createHooks {
-            before {
-                it.result = Methods.callMethod(
-                    Methods.callStaticMethod(clazzSmallWindowStateHelper, "getInstance")!!,
-                    "canEnterMiniSmallWindow"
-                ) as Boolean
+        if (clazzRecentsAndFSGestureUtils != null) {
+            clazzRecentsAndFSGestureUtils.findAllMethods { name("canTaskEnterSmallWindow") }
+                .toList().takeIf { it.isNotEmpty() }?.createHooks {
+                    returnConstant(true)
+                }
+
+            // CanTaskEnterMiniSmallWindow
+            if (clazzSmallWindowStateHelper != null) {
+                clazzRecentsAndFSGestureUtils.findAllMethods { name("canTaskEnterMiniSmallWindow") }
+                    .toList().takeIf { it.isNotEmpty() }?.createHooks {
+                        before {
+                            val instance = Methods.callStaticMethod(clazzSmallWindowStateHelper, "getInstance")
+                                ?: return@before
+                            it.result = Methods.callMethod(instance, "canEnterMiniSmallWindow") as? Boolean ?: false
+                        }
+                    }
             }
         }
 
         // StartSmallWindow
-        findClass("com.miui.home.smallwindow.SmallWindowStateHelperUseManager").findMethod { name("canEnterMiniSmallWindow") }.createHook {
+        findClassIfExists("com.miui.home.smallwindow.SmallWindowStateHelperUseManager")
+            ?.findMethodOrNull { name("canEnterMiniSmallWindow") }
+            ?.createHook {
                 before {
                     it.result =
-                        it.thisObject.getObjectFieldOrNullAs<ArraySet<*>>("mMiniSmallWindowInfoSet")!!.isEmpty()
+                        it.thisObject.getObjectFieldOrNullAs<Set<*>>("mMiniSmallWindowInfoSet")?.isEmpty() == true
                 }
             }
-        findClass("miui.app.MiuiFreeFormManager").findAllMethods { name("getAllFreeFormStackInfosOnDisplay") }.createHooks {
+
+        findClassIfExists("miui.app.MiuiFreeFormManager")
+            ?.findAllMethods { name("getAllFreeFormStackInfosOnDisplay") }
+            ?.toList()?.takeIf { it.isNotEmpty() }?.createHooks {
                 before { param ->
                     if (Throwable().stackTrace.any {
                             it.className == "android.util.MiuiMultiWindowUtils" && it.methodName == "startSmallFreeform"
@@ -64,7 +74,10 @@ class MaxFreeForm : BaseHook() {
                     }
                 }
             }
-        findClass("android.util.MiuiMultiWindowUtils").findAllMethods { name("hasSmallFreeform") }.createHooks {
+
+        findClassIfExists("android.util.MiuiMultiWindowUtils")
+            ?.findAllMethods { name("hasSmallFreeform") }
+            ?.toList()?.takeIf { it.isNotEmpty() }?.createHooks {
                 before { param ->
                     if (Throwable().stackTrace.any {
                             it.className == "android.util.MiuiMultiWindowUtils" && it.methodName == "startSmallFreeform"

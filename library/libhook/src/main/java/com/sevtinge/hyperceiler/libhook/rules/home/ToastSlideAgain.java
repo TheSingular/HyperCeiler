@@ -29,37 +29,48 @@ public class ToastSlideAgain extends BaseHook {
 
     @Override
     public void init() {
-        findAndChainMethod(findClassIfExists("android.widget.Toast"), "show",
-            chain -> {
-                if (Boolean.TRUE.equals(sSuppressToast.get())) {
-                    return null;
-                }
-                return chain.proceed();
-            }
-        );
-
-        findAndChainMethod("com.miui.home.recents.NavStubView",
-            "onPointerEvent", MotionEvent.class,
-            (XposedInterface.Hooker) chain -> {
-                sSuppressToast.set(true);
-                try {
+        Class<?> toastClass = findClassIfExists("android.widget.Toast");
+        if (toastClass != null) {
+            findAndChainMethod(toastClass, "show",
+                chain -> {
+                    if (Boolean.TRUE.equals(sSuppressToast.get())) {
+                        return null;
+                    }
                     return chain.proceed();
-                } finally {
-                    sSuppressToast.remove();
                 }
-            }
-        );
+            );
+        }
 
-        findAndChainMethod("com.miui.home.recents.GestureModeApp",
-            "onStartGesture",
-            chain -> {
-                sSuppressToast.set(true);
-                try {
-                    return chain.proceed();
-                } finally {
-                    sSuppressToast.remove();
+        Class<?> navStubViewClass = findClassIfExists("com.miui.home.recents.NavStubView");
+        if (navStubViewClass != null
+            && findMethodExactIfExists(navStubViewClass, "onPointerEvent", MotionEvent.class) != null) {
+            findAndChainMethod(navStubViewClass,
+                "onPointerEvent", MotionEvent.class,
+                (XposedInterface.Hooker) chain -> {
+                    sSuppressToast.set(true);
+                    try {
+                        return chain.proceed();
+                    } finally {
+                        sSuppressToast.remove();
+                    }
                 }
-            }
-        );
+            );
+        }
+
+        Class<?> gestureModeAppClass = findClassIfExists("com.miui.home.recents.GestureModeApp");
+        if (gestureModeAppClass != null
+            && findMethodExactIfExists(gestureModeAppClass, "onStartGesture") != null) {
+            findAndChainMethod(gestureModeAppClass,
+                "onStartGesture",
+                chain -> {
+                    sSuppressToast.set(true);
+                    try {
+                        return chain.proceed();
+                    } finally {
+                        sSuppressToast.remove();
+                    }
+                }
+            );
+        }
     }
 }
