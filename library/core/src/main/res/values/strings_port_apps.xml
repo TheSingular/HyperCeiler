@@ -62,4 +62,28 @@
     <!-- SystemFramework WakePath -->
     <string name="system_framework_bypass_wake_path_checker">Bypass wake path checker</string>
     <string name="system_framework_bypass_wake_path_checker_desc">Always allow chained start requests</string>
+
+    <!-- SystemFramework Guided Access -->
+    <string name="system_framework_guided_access_tile">QS tile entry</string>
+    <string name="system_framework_guided_access_tile_more">Add a "Guided Access" QS tile entry</string>
+    <string name="system_framework_guided_access_block_dialog">Intercept pinning dialog</string>
+    <string name="system_framework_guided_access_block_dialog_more">Intercepting dialogs may cause unexpected issues</string>
+    <string name="system_framework_guided_access_exit_lockscreen">Go to lock screen after unpin</string>
+    <string name="system_framework_guided_access_exit_lockscreen_more">After exiting pinned mode, jump to lock screen</string>
+
+    <!-- SystemSettings Accessibility Whitelist -->
+    <string name="system_settings_permission_accessibility_whitelist">Direct accessibility auto-grant whitelist</string>
+    <string name="system_settings_permission_accessibility_whitelist_desc">Automatically enable accessibility and close the settings page when apps in this list request it</string>
+    <string name="accessibility_direct_granted">Accessibility granted: %1$s</string>
+
+    <!-- AICR -->
+    <string name="aicr_preferred_browser">Preferred browser</string>
+    <string name="aicr_default_browser">Default browser</string>
+
+    <!-- Updater -->
+    <string name="updater_xms_version">Fake version for hot update patch (XMS)</string>
+    <string name="updater_xms_version_desc">Items that need to be filled in when faking the XMS version, which starts with C.</string>
+
+    <!-- Various / IME -->
+    <string name="various_unlock_ime_ui_count">Unlock input methods counts in UI</string>
 </resources>

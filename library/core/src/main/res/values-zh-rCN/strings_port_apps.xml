@@ -62,4 +62,28 @@
     <!-- SystemFramework WakePath -->
     <string name="system_framework_bypass_wake_path_checker">绕过链式启动检测器</string>
     <string name="system_framework_bypass_wake_path_checker_desc">允许所有链式启动请求</string>
+
+    <!-- SystemFramework Guided Access -->
+    <string name="system_framework_guided_access_tile">添加磁贴</string>
+    <string name="system_framework_guided_access_tile_more">添加 “引导式访问” 的磁贴入口</string>
+    <string name="system_framework_guided_access_block_dialog">拦截固定应用弹窗</string>
+    <string name="system_framework_guided_access_block_dialog_more">拦截弹窗可能有意料之外的问题</string>
+    <string name="system_framework_guided_access_exit_lockscreen">退出固定后进入锁屏</string>
+    <string name="system_framework_guided_access_exit_lockscreen_more">退出固定后立即跳转锁屏界面</string>
+
+    <!-- SystemSettings Accessibility Whitelist -->
+    <string name="system_settings_permission_accessibility_whitelist">无障碍权限自动授予白名单</string>
+    <string name="system_settings_permission_accessibility_whitelist_desc">名单内的应用请求无障碍权限时自动开启并关闭设置页面</string>
+    <string name="accessibility_direct_granted">已直接授予无障碍权限：%1$s</string>
+
+    <!-- AICR -->
+    <string name="aicr_preferred_browser">选择打开的浏览器</string>
+    <string name="aicr_default_browser">默认浏览器</string>
+
+    <!-- Updater -->
+    <string name="updater_xms_version">伪装热更新补丁版本 (XMS)</string>
+    <string name="updater_xms_version_desc">伪装 XMS 版本时需要填写的项目，以 \"C\" 开头</string>
+
+    <!-- Various / IME -->
+    <string name="various_unlock_ime_ui_count">解锁输入法列表 UI 数量</string>
 </resources>
