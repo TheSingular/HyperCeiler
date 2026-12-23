@@ -31,7 +31,6 @@ import android.widget.TextView
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge
 import com.sevtinge.hyperceiler.libhook.appbase.systemui.MusicBaseHook
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
-import com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreAndroidVersion
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.LazyClass.miuiConfigs
 import io.github.lingqiqi5211.ezhooktool.core.callMethod
 import io.github.lingqiqi5211.ezhooktool.core.callStaticMethod
@@ -223,11 +222,8 @@ object HideFakeStatusBar : BaseHook() {
                 }
             }
 
-        if (isMoreAndroidVersion(36)) {
-            loadClass("com.android.systemui.recents.LauncherProxyService")
-        } else {
-            loadClass("com.android.systemui.recents.OverviewProxyService")
-        }.findMethod { name("onFocusedNotifUpdate") }
+        loadClass("com.android.systemui.recents.OverviewProxyService")
+            .findMethod { name("onFocusedNotifUpdate") }
             .createBeforeHook { m ->
                 // 代码中的动画目标位置
                 val rect = m.args[2] as Rect

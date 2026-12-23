@@ -18,8 +18,6 @@
  */
 package com.sevtinge.hyperceiler.hooker.framework;
 
-import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreAndroidVersion;
-
 import androidx.preference.SwitchPreference;
 
 import com.sevtinge.hyperceiler.core.R;
@@ -34,8 +32,6 @@ public class CorePatchSettings extends DashboardFragment {
     SwitchPreference mDigestCreak;
     SwitchPreference mExactSignatureCheck;
     SwitchPreference mUsePreSignature;
-
-    SwitchPreference mLossFingerprint;
 
     @Override
     public int getPreferenceScreenResId() {
@@ -54,8 +50,6 @@ public class CorePatchSettings extends DashboardFragment {
         mExactSignatureCheck = findPreference("prefs_key_system_framework_core_patch_exact_signature_check");
         mUsePreSignature = findPreference("prefs_key_system_framework_core_patch_use_pre_signature");
 
-        mLossFingerprint = findPreference("prefs_key_system_framework_core_patch_unloss_fingerprint");
-
         mDownGr.setVisible(mEnable);
         mDisableCreak.setVisible(mEnable);
         mDisableIntegrity.setVisible(mEnable && !mCreak);
@@ -63,8 +57,6 @@ public class CorePatchSettings extends DashboardFragment {
         mDigestCreak.setVisible(mEnable);
         mExactSignatureCheck.setVisible(mEnable);
         mUsePreSignature.setVisible(mEnable);
-
-        setPreVisible(mLossFingerprint, isMoreAndroidVersion(36));
 
         findPreference("prefs_key_system_framework_core_patch_enable").setOnPreferenceChangeListener((preference, o) -> {
             if ((boolean) o) {

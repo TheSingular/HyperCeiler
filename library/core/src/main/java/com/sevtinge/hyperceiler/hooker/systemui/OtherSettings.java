@@ -19,8 +19,6 @@
 package com.sevtinge.hyperceiler.hooker.systemui;
 
 import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.Miui.isPad;
-import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isHyperOSVersion;
-import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreAndroidVersion;
 import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreSmallVersion;
 
 import android.content.ComponentName;
@@ -82,10 +80,6 @@ public class OtherSettings extends DashboardFragment
 
         if (isMoreSmallVersion(200, 2f)) {
             setFuncHint(mFuckSG, 2);
-        }
-        if (isHyperOSVersion(2f) && isMoreAndroidVersion(36)) {
-            setFuncHint(mVolume, 1);
-            setFuncHint(mPower, 1);
         }
 
         setStyleMode(mPct);

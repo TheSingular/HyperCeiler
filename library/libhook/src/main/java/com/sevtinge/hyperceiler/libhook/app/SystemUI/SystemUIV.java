@@ -208,7 +208,6 @@ public class SystemUIV extends BaseLoad {
         initHook(new RotationButton(), PrefsBridge.getStringAsInt("system_framework_other_rotation_button_int", 0) != 0);
 
         // 通知与控制中心
-        // initHook(new SmartHome(), false);
         initHook(new ShadeHeaderGradientBlur(), PrefsBridge.getBoolean("system_ui_shade_header_gradient_blur"));
         initHook(new QSColor(), PrefsBridge.getBoolean("system_ui_control_center_qs_open_color") || PrefsBridge.getBoolean("system_ui_control_center_qs_big_open_color"));
         initHook(new UnimportantNotification(), PrefsBridge.getBoolean("system_ui_control_center_unimportant_notification"));

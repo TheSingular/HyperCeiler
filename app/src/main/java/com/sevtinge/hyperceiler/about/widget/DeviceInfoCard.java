@@ -1,9 +1,7 @@
 package com.sevtinge.hyperceiler.about.widget;
 
 import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.getSystemVersionIncremental;
-import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreAndroidVersion;
 import static com.sevtinge.hyperceiler.libhook.utils.api.PropUtils.getProp;
-import static com.sevtinge.hyperceiler.libhook.utils.api.PropUtils.getPropSu;
 
 import android.content.Context;
 import android.util.AttributeSet;
@@ -50,13 +48,7 @@ public class DeviceInfoCard extends FrameLayout {
 
 
     public void refreshDeviceInfo() {
-        String deviceName;
-        if (isMoreAndroidVersion(36)) {
-            // 我就说我设备名字怎么就对不上了，这玩意还要 Root 获取，破烂
-            deviceName = getPropSu("persist.private.device_name");
-        } else {
-            deviceName = getProp("persist.sys.device_name");
-        }
+        String deviceName = getProp("persist.sys.device_name");
         String marketName = getProp("ro.product.marketname");
         String androidVersion = getProp("ro.build.version.release");
         String osVersion = AboutPhoneUtils.addVersionSuffix(getContext());

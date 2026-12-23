@@ -18,9 +18,6 @@
 */
 package com.sevtinge.hyperceiler.libhook.rules.systemui.controlcenter.media2;
 
-
-import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreAndroidVersion;
-
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
 
 import java.util.ArrayList;
@@ -32,42 +29,25 @@ public class UnlockCustomActions extends BaseHook {
 
     @Override
     public void init() {
-
-        if (isMoreAndroidVersion(36)) {
-            findAndHookMethod("com.android.systemui.statusbar.notification.mediacontrol.MediaActionsInjector$getCustomAction$1",
-                "run", new IMethodHook() {
-                    @Override
-                    public void before(HookParam param) {
-                        Object instance = getStaticObjectField(
-                            findClassIfExists("com.miui.systemui.notification.NotificationSettingsManager"),
-                            "sINSTANCE");
-                        setObjectField(instance, "mHiddenCustomActionsList", new ArrayList<>());
-                        setObjectField(instance, "mHiddenCustomActionsListLocal", new ArrayList<>());
+        findAndHookMethod("com.android.systemui.media.controls.domain.pipeline.LegacyMediaDataManagerImpl$createActionsFromState$customActions$1",
+            "invoke", Object.class, new IMethodHook() {
+                @Override
+                public void before(HookParam param) {
+                    Class<?> NotificationSettingsManager;
+                    // k60u
+                    NotificationSettingsManager = findClassIfExists("com.miui.systemui.notification.NotificationSettingsManager");
+                    if (NotificationSettingsManager == null) {
+                        // other
+                        NotificationSettingsManager = findClassIfExists("com.android.systemui.statusbar.notification.NotificationSettingsManager");
                     }
 
+                    Object instance = getStaticObjectField(
+                        NotificationSettingsManager, "sINSTANCE"
+                    );
+                    setObjectField(instance, "mHiddenCustomActionsList", new ArrayList<>());
                 }
-            );
-        } else {
-            findAndHookMethod("com.android.systemui.media.controls.domain.pipeline.LegacyMediaDataManagerImpl$createActionsFromState$customActions$1",
-                "invoke", Object.class, new IMethodHook() {
-                    @Override
-                    public void before(HookParam param) {
-                        Class<?> NotificationSettingsManager;
-                        // k60u
-                        NotificationSettingsManager = findClassIfExists("com.miui.systemui.notification.NotificationSettingsManager");
-                        if (NotificationSettingsManager == null) {
-                            // other
-                            NotificationSettingsManager = findClassIfExists("com.android.systemui.statusbar.notification.NotificationSettingsManager");
-                        }
 
-                        Object instance = getStaticObjectField(
-                            NotificationSettingsManager, "sINSTANCE"
-                        );
-                        setObjectField(instance, "mHiddenCustomActionsList", new ArrayList<>());
-                    }
-
-                }
-            );
-        }
+            }
+        );
     }
 }

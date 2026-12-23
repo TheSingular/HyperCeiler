@@ -23,7 +23,6 @@ import android.annotation.SuppressLint
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.SeekBar
-import com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreHyperOSVersion
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.mSupportSV
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.tool.AppsTool.initPct
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.tool.AppsTool.mPct
@@ -49,11 +48,7 @@ object NewShowVolumePct {
             loadClass("com.android.systemui.miui.volume.VolumePanelViewController", classLoader)
         }
         val volumePanelViewControllerListener by lazy {
-            if (isMoreHyperOSVersion(3f)) {
-                loadClass($$"miui.systemui.controlcenter.panel.main.volume.VolumeSliderController$seekBarListener$1", classLoader)
-            } else {
-                loadClass($$"com.android.systemui.miui.volume.VolumePanelViewController$VolumeSeekBarChangeListener", classLoader)
-            }
+            loadClass($$"com.android.systemui.miui.volume.VolumePanelViewController$VolumeSeekBarChangeListener", classLoader)
         }
 
         volumePanelViewControllerClazz.findMethod { name("showVolumePanelH") }.createAfterHook {
@@ -95,11 +90,7 @@ object NewShowVolumePct {
                 val seekBar = it.args[0] as SeekBar
                 val arg1 = it.args[1] as Int
                 val arg2 = it.args[2] as Boolean
-                val isObj: Any = if (isMoreHyperOSVersion(3f)) {
-                    it.thisObject.getObjectFieldOrNull("this$0")
-                } else {
-                    it.thisObject
-                } ?: return@createAfterHook
+                val isObj: Any = it.thisObject ?: return@createAfterHook
 
                 if (mPct != null && mPct.tag != null) {
                     mTag = mPct.tag as Int

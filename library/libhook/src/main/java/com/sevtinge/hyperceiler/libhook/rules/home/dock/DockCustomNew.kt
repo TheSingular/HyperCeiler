@@ -19,22 +19,18 @@
 package com.sevtinge.hyperceiler.libhook.rules.home.dock
 
 import android.content.res.Configuration
-import android.graphics.Point
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import com.sevtinge.hyperceiler.common.log.XposedLog
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
-import com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreHyperOSVersion
 import com.sevtinge.hyperceiler.libhook.utils.api.DisplayUtils.dp2px
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.blur.MiBlurUtilsKt.addMiBackgroundBlendColor
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.blur.MiBlurUtilsKt.clearAllBlur
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.blur.MiBlurUtilsKt.clearMiBackgroundBlendColor
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.blur.MiBlurUtilsKt.setBlurRoundRect
-import com.sevtinge.hyperceiler.libhook.utils.hookapi.blur.MiBlurUtilsKt.setMiBackgroundBlendColors
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.blur.MiBlurUtilsKt.setMiViewBlurMode
-import io.github.lingqiqi5211.ezhooktool.core.callStaticMethod
 import io.github.lingqiqi5211.ezhooktool.core.findMethod
 import io.github.lingqiqi5211.ezhooktool.core.findMethodOrNull
 import io.github.lingqiqi5211.ezhooktool.core.loadClass
@@ -65,10 +61,6 @@ object DockCustomNew : BaseHook() {
         loadClass("com.miui.home.launcher.compat.UserPresentAnimationCompatComplex")
     }
 
-    private val folderBlurUtilsClass by lazy {
-        loadClassOrNull("com.miui.home.common.utils.MiuixMaterialBlurUtilities")
-    }
-
     private val showAnimationLambda by lazy {
         optionalMember("ShowAnimationLambda") { bridge ->
             bridge.findMethod {
@@ -88,20 +80,8 @@ object DockCustomNew : BaseHook() {
         } as Method?
     }
 
-    private var isSupportHyperMaterialBlur = false
     private var dockBlurViewRef: WeakReference<View>? = null
     private var lastAppliedDarkMode: Boolean? = null
-    private var lastAppliedHyperMaterial: Boolean? = null
-
-    private fun resolveHyperMaterialBlurSupport(): Boolean {
-        return if (isMoreHyperOSVersion(3f)) {
-            runCatching {
-                folderBlurUtilsClass?.callStaticMethod("isSupportHyperMaterialBlur") as? Boolean ?: false
-            }.getOrDefault(false)
-        } else {
-            false
-        }
-    }
 
     private fun rememberDockBlurView(view: View) {
         if (view.tag != DOCK_BLUR_VIEW_TAG) {
@@ -144,19 +124,16 @@ object DockCustomNew : BaseHook() {
     private fun attachBlurLifecycleListener(view: View) {
         val listener = object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {
-                isSupportHyperMaterialBlur = resolveHyperMaterialBlurSupport()
                 v.addBlur(force = true)
             }
 
             override fun onViewDetachedFromWindow(v: View) {
                 v.clearAllBlur()
                 lastAppliedDarkMode = null
-                lastAppliedHyperMaterial = null
             }
         }
         view.addOnAttachStateChangeListener(listener)
         if (view.isAttachedToWindow) {
-            isSupportHyperMaterialBlur = resolveHyperMaterialBlurSupport()
             view.addBlur(force = true)
         }
     }
@@ -164,9 +141,7 @@ object DockCustomNew : BaseHook() {
     @Suppress("UNCHECKED_CAST")
     override fun init() {
         val dockBgStyle = PrefsBridge.getStringAsInt("home_dock_add_blur", 0)
-        isSupportHyperMaterialBlur = false
         lastAppliedDarkMode = null
-        lastAppliedHyperMaterial = null
 
         launcherClass.findMethod {
             name("setupViews")
@@ -177,8 +152,6 @@ object DockCustomNew : BaseHook() {
             val dockHeight = dp2px(PrefsBridge.getInt("home_dock_bg_height", 80))
             val dockMargin = dp2px(PrefsBridge.getInt("home_dock_bg_margin_horizontal", 30) - 6)
             val dockBottomMargin = dp2px(PrefsBridge.getInt("home_dock_bg_margin_bottom", 30) - 92)
-
-            isSupportHyperMaterialBlur = resolveHyperMaterialBlurSupport()
 
             val hotSeats = it.thisObject.getObjectFieldAs<FrameLayout>("mHotSeats")
             findDockBlurViewInHotSeats(hotSeats)?.let { stale ->
@@ -220,7 +193,6 @@ object DockCustomNew : BaseHook() {
             launcherClass.findMethodOrNull {
                 name("onDarkModeChanged")
             }?.createAfterHook {
-                isSupportHyperMaterialBlur = resolveHyperMaterialBlurSupport()
                 resolveDockBlurView(it.thisObject)?.addBlur(force = true)
             }
 
@@ -230,7 +202,6 @@ object DockCustomNew : BaseHook() {
             }?.createAfterHook {
                 val newConfig = it.args.firstOrNull() as? Configuration
                 val view = resolveDockBlurView(it.thisObject) ?: return@createAfterHook
-                isSupportHyperMaterialBlur = resolveHyperMaterialBlurSupport()
                 view.addBlur(force = false, config = newConfig)
             }
         }
@@ -255,40 +226,22 @@ object DockCustomNew : BaseHook() {
 
     private fun View.addBlur(force: Boolean = true, config: Configuration? = null) {
         val isDarkMode = isDarkDockMode(config)
-        val hyperMaterial = isSupportHyperMaterialBlur
-        if (!force && lastAppliedDarkMode == isDarkMode && lastAppliedHyperMaterial == hyperMaterial) {
+        if (!force && lastAppliedDarkMode == isDarkMode) {
             return
         }
 
         clearMiBackgroundBlendColor()
         setMiViewBlurMode(1)
 
-        if (hyperMaterial) {
-            val list: ArrayList<Point> = ArrayList()
-
-            if (isDarkMode) {
-                list.add(Point(1719105399, 19))
-                list.add(Point(863270004, 15))
-                list.add(Point(855638016, 3))
-            } else {
-                list.add(Point(-428575628, 15))
-                list.add(Point(-1722658222, 18))
-                list.add(Point(869388753, 3))
-            }
-
-            setMiBackgroundBlendColors(list)
+        if (isDarkMode) {
+            addMiBackgroundBlendColor(0xB3767676.toInt(), 100)
+            addMiBackgroundBlendColor(0xFF149400.toInt(), 106)
         } else {
-            if (isDarkMode) {
-                addMiBackgroundBlendColor(0xB3767676.toInt(), 100)
-                addMiBackgroundBlendColor(0xFF149400.toInt(), 106)
-            } else {
-                addMiBackgroundBlendColor(0x66B4B4B4, 100)
-                addMiBackgroundBlendColor(0xFF2EF200.toInt(), 106)
-            }
+            addMiBackgroundBlendColor(0x66B4B4B4, 100)
+            addMiBackgroundBlendColor(0xFF2EF200.toInt(), 106)
         }
 
         lastAppliedDarkMode = isDarkMode
-        lastAppliedHyperMaterial = hyperMaterial
     }
 
     private fun View.isDarkDockMode(config: Configuration? = null): Boolean {

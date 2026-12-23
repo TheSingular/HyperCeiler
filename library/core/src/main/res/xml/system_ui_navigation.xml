@@ -112,45 +112,6 @@
             app:showSeekBarValue="true"
             app:stepValue="5" />
 
-        <!--navigation_handle_bottom-->
-        <SeekBarPreferenceCompat
-            app:defaultValue="600"
-            android:dependency="prefs_key_system_ui_navigation_handle_custom"
-            android:enabled="false"
-            android:key="prefs_key_system_ui_navigation_handle_custom_height"
-            android:title="@string/system_ui_navigation_handle_custom_height"
-            app:defaultValueTitle="@string/array_default"
-            app:dividerValue="10"
-            app:format="%.1f dp"
-            app:maxValue="1000"
-            app:minValue="0"
-            app:showSeekBarValue="true"
-            app:stepValue="5" />
-
-        <!--navigation_home_handle_width-->
-        <SeekBarPreferenceCompat
-            app:defaultValue="145"
-            android:dependency="prefs_key_system_ui_navigation_handle_custom"
-            android:enabled="false"
-            android:key="prefs_key_system_ui_navigation_handle_custom_width"
-            android:title="@string/system_ui_navigation_handle_custom_width"
-            app:format="%s dp"
-            app:maxValue="400"
-            app:minValue="0"
-            app:showSeekBarValue="true" />
-
-        <!--navigation_home_handle_width land-->
-        <SeekBarPreferenceCompat
-            app:defaultValue="254"
-            android:dependency="prefs_key_system_ui_navigation_handle_custom"
-            android:enabled="false"
-            android:key="prefs_key_system_ui_navigation_handle_custom_width_land"
-            android:title="@string/system_ui_navigation_handle_custom_width_land"
-            app:format="%s dp"
-            app:maxValue="600"
-            app:minValue="0"
-            app:showSeekBarValue="true" />
-
         <!--navigation_bar_home_handle_dark_color-->
         <ColorPickerPreference
             android:defaultValue="-1"

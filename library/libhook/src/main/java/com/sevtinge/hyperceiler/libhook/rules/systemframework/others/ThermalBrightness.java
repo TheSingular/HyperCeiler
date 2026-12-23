@@ -18,7 +18,6 @@
 */
 package com.sevtinge.hyperceiler.libhook.rules.systemframework.others;
 
-import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreAndroidVersion;
 import static com.sevtinge.hyperceiler.libhook.base.BaseHook.findAndHookConstructor;
 import static com.sevtinge.hyperceiler.libhook.base.BaseHook.setBooleanField;
 
@@ -35,7 +34,6 @@ public class ThermalBrightness extends BaseHook {
     public final String automaticBrightnessControllerImpl = "com.android.server.display.AutomaticBrightnessControllerImpl";
     public final String thermalBrightnessController = "com.android.server.display.ThermalBrightnessController";
     public final String temperatureController = "com.android.server.display.TemperatureController";
-    public final String thermalHelper = "com.android.server.audio.MultimediaMiPerception.utils.ThermalHelper";
     public final String thermalObserver = "com.android.server.display.ThermalObserver";
 
 
@@ -72,8 +70,7 @@ public class ThermalBrightness extends BaseHook {
             XposedLog.e(TAG, getPackageName(), "No found class: " + e);
         }
 
-        // updateTemperature lives in a different class depending on the ROM
-        hookReturnConstant(isMoreAndroidVersion(36) ? thermalHelper : temperatureController, "updateTemperature", null);
+        hookReturnConstant(temperatureController, "updateTemperature", null);
         hookReturnConstant(thermalObserver, "updateTemperature", null);
 
         hookAllMethods("com.android.server.display.DisplayPowerControllerImpl",

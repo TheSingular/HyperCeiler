@@ -21,8 +21,6 @@ package com.sevtinge.hyperceiler.libhook.rules.systemui.statusbar.mobile
 import android.telephony.SubscriptionManager
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
-import com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreAndroidVersion
-import com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreHyperOSVersion
 import com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreSmallVersion
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.StateFlowHelper.newReadonlyStateFlow
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.StateFlowHelper.setStateFlowValue
@@ -35,7 +33,6 @@ import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.MobilePrefs.hideI
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.MobilePrefs.hideRoaming
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.MobilePrefs.isEnableDouble
 import io.github.lingqiqi5211.ezhooktool.core.callMethod
-import io.github.lingqiqi5211.ezhooktool.core.loadClass
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getObjectField
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getObjectFieldAs
@@ -56,15 +53,8 @@ class MobilePublicHookV : BaseHook() {
                 val subId = mobileIconInteractor.getObjectFieldAs<Int>("subId")
 
                 // 双排信号
-                if (isEnableDouble && !isMoreAndroidVersion(36)) {
-                    val isVisible = if (isMoreAndroidVersion(36) || isMoreHyperOSVersion(3f)) {
-                        val pair = loadClass("kotlin.Pair")
-                            .getConstructor(Object::class.java, Object::class.java)
-                            .newInstance(false, false)
-                        newReadonlyStateFlow(pair)
-                    } else {
-                        newReadonlyStateFlow(false)
-                    }
+                if (isEnableDouble) {
+                    val isVisible = newReadonlyStateFlow(false)
                     cellularIcon.setObjectField("isVisible", isVisible)
                     if (!hideRoaming) {
                         cellularIcon.setObjectField("smallRoamVisible", newReadonlyStateFlow(false))
@@ -86,14 +76,7 @@ class MobilePublicHookV : BaseHook() {
                 } else {
                     val getSlotIndex = SubscriptionManager.getSlotIndex(subId)
                     if ((card1 && getSlotIndex == 0) || (card2 && getSlotIndex == 1)) {
-                        if (isMoreAndroidVersion(36)) {
-                            val pair = loadClass("kotlin.Pair")
-                                .getConstructor(Object::class.java, Object::class.java)
-                                .newInstance(false, false)
-                            cellularIcon.setObjectField("isVisible", newReadonlyStateFlow(pair))
-                        } else {
-                            cellularIcon.setObjectField("isVisible", newReadonlyStateFlow(false))
-                        }
+                        cellularIcon.setObjectField("isVisible", newReadonlyStateFlow(false))
                     }
                 }
 

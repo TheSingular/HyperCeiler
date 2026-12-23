@@ -31,7 +31,6 @@ import com.sevtinge.hyperceiler.libhook.rules.securitycenter.GetBubbleAppString;
 import com.sevtinge.hyperceiler.libhook.rules.securitycenter.HideXOptModeTip;
 import com.sevtinge.hyperceiler.libhook.rules.securitycenter.InstallIntercept;
 import com.sevtinge.hyperceiler.libhook.rules.securitycenter.IsSbnBelongToActiveBubbleApp;
-import com.sevtinge.hyperceiler.libhook.rules.securitycenter.NewBoxBlur;
 import com.sevtinge.hyperceiler.libhook.rules.securitycenter.NewPrivacyThumbnailBlur;
 import com.sevtinge.hyperceiler.libhook.rules.securitycenter.PowerSaver;
 import com.sevtinge.hyperceiler.libhook.rules.securitycenter.RemoveConversationBubbleSettingsRestriction;
@@ -107,7 +106,6 @@ public class SecurityCenter extends BaseLoad {
         initHook(new RemoveOpenAppConfirmationPopup(), PrefsBridge.getBoolean("security_center_remove_open_app_confirmation_popup"));
 
         // 全局侧边栏（非 DexKit）
-        initHook(new NewBoxBlur(), PrefsBridge.getBoolean("security_center_newbox_custom_enable"));
         initHook(SidebarLineCustom.INSTANCE, PrefsBridge.getBoolean("security_center_sidebar_line_color"));
 
         // ==================== DexKit 规则（集中入队，统一并行解析） ====================

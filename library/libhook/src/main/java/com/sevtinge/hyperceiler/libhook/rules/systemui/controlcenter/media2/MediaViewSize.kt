@@ -21,15 +21,10 @@ package com.sevtinge.hyperceiler.libhook.rules.systemui.controlcenter.media2
 import android.util.TypedValue
 import android.widget.TextView
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
-import com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreAndroidVersion
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.controlcenter.PublicClass.mediaViewHolder
-import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.controlcenter.PublicClass.mediaViewHolderNew
-import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.controlcenter.PublicClass.miuiMediaNotificationControllerImpl
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge
-import io.github.lingqiqi5211.ezhooktool.core.findMethod
 import io.github.lingqiqi5211.ezhooktool.core.java.Constructors
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createAfterHook
-import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getObjectFieldOrNull
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getObjectFieldOrNullAs
 
 object MediaViewSize : BaseHook() {
@@ -43,35 +38,9 @@ object MediaViewSize : BaseHook() {
     private val timeSize by lazy {
         PrefsBridge.getInt("system_ui_control_center_media_control_time_view_text_size", 130).toFloat()  / 10
     }
-    private val isAndroidB by lazy {
-        isMoreAndroidVersion(36)
-    }
-
 
     override fun init() {
-        if (isAndroidB) {
-            miuiMediaNotificationControllerImpl!!
-                .findMethod {
-                    findOnlyClass()
-                    name("updateLayout$6")
-                }
-                .createAfterHook {
-                    val mediaViewHolder = it.thisObject.getObjectFieldOrNull("mediaViewHolder")
-                        ?: return@createAfterHook
-                    val titleText = mediaViewHolder.getObjectFieldOrNullAs<TextView>("titleText")
-                    val artistText = mediaViewHolder.getObjectFieldOrNullAs<TextView>("artistText")
-
-                    titleText?.setTextSize(TypedValue.COMPLEX_UNIT_SP, titleSize)
-                    artistText?.setTextSize(TypedValue.COMPLEX_UNIT_SP, artistSize)
-                }
-        }
-
-        val holderClass = if (isAndroidB) {
-            mediaViewHolderNew!!
-        } else {
-            mediaViewHolder!!
-        }
-        Constructors.find(holderClass).first().createAfterHook {
+        Constructors.find(mediaViewHolder!!).first().createAfterHook {
             val mediaViewHolder = it.thisObject
             val titleText = mediaViewHolder.getObjectFieldOrNullAs<TextView>("titleText")
             val artistText = mediaViewHolder.getObjectFieldOrNullAs<TextView>("artistText")

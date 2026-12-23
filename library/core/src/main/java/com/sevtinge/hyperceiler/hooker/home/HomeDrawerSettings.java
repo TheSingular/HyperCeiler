@@ -18,8 +18,6 @@
 */
 package com.sevtinge.hyperceiler.hooker.home;
 
-import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreHyperOSVersion;
-
 import com.sevtinge.hyperceiler.core.R;
 import com.sevtinge.hyperceiler.dashboard.DashboardFragment;
 
@@ -32,6 +30,6 @@ public class HomeDrawerSettings extends DashboardFragment {
 
     @Override
     public void initPrefs() {
-        setPreVisible(findPreference("prefs_key_home_drawer_blur"), !isMoreHyperOSVersion(3f));
+        setPreVisible(findPreference("prefs_key_home_drawer_blur"), true);
     }
 }

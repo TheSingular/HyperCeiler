@@ -19,7 +19,6 @@
 package com.sevtinge.hyperceiler.hooker.home;
 
 import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.Miui.isPad;
-import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreHyperOSVersion;
 
 import androidx.preference.SwitchPreference;
 
@@ -28,7 +27,6 @@ import com.sevtinge.hyperceiler.dashboard.DashboardFragment;
 
 public class HomeOtherSettings extends DashboardFragment {
 
-    SwitchPreference mMoveToMinusOneScreen;
     SwitchPreference mWindowedMode;
     SwitchPreference mShareAPK;
     SwitchPreference mEnableMoreSettings;
@@ -38,19 +36,11 @@ public class HomeOtherSettings extends DashboardFragment {
 
     @Override
     public int getPreferenceScreenResId() {
-        if (isMoreHyperOSVersion(3f)) {
-            return R.xml.home_other_new;
-        }
         return R.xml.home_other;
     }
 
     @Override
     public void initPrefs() {
-        if (isMoreHyperOSVersion(3f)) {
-            mMoveToMinusOneScreen = findPreference("prefs_key_home_widget_allow_moved_to_minus_one_screen");
-            if (isPad()) setFuncHint(mMoveToMinusOneScreen, 1);
-        }
-
         mWindowedMode = findPreference("prefs_key_home_other_freeform_shortcut_menu");
         mShareAPK = findPreference("prefs_key_home_other_allow_share_apk");
         mHideReportText = findPreference("prefs_key_home_title_hide_report_text");
@@ -64,7 +54,7 @@ public class HomeOtherSettings extends DashboardFragment {
         }
 
         mEnableMoreSettings = findPreference("prefs_key_home_other_mi_pad_enable_more_setting");
-        mEnableMoreSettings.setVisible(isPad() && !isMoreHyperOSVersion(3f));
+        mEnableMoreSettings.setVisible(isPad());
     }
 
 }

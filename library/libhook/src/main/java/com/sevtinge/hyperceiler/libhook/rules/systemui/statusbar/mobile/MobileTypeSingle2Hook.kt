@@ -30,8 +30,6 @@ import android.widget.TextView
 import androidx.core.view.isVisible
 import com.sevtinge.hyperceiler.common.log.XposedLog
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
-import com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreAndroidVersion
-import com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreHyperOSVersion
 import com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreSmallVersion
 import com.sevtinge.hyperceiler.libhook.utils.api.DisplayUtils.dp2px
 import com.sevtinge.hyperceiler.libhook.utils.api.SubscriptionManagerProvider
@@ -44,7 +42,6 @@ import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.MobileClass.mOper
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.MobileClass.miuiCellularIconVM
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.MobileClass.mobileUiAdapter
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.MobileClass.modernStatusBarMobileView
-import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.MobileClass.statusBarIconControllerImpl
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.MobilePrefs.bold
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.MobilePrefs.fontSize
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.MobilePrefs.getLocation
@@ -58,7 +55,6 @@ import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.MobilePrefs.verti
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.tool.findViewByIdName
 import io.github.lingqiqi5211.ezhooktool.core.callMethod
 import io.github.lingqiqi5211.ezhooktool.core.callMethodAs
-import io.github.lingqiqi5211.ezhooktool.core.callMethodOrNull
 import io.github.lingqiqi5211.ezhooktool.core.findAllMethods
 import io.github.lingqiqi5211.ezhooktool.core.findMethod
 import io.github.lingqiqi5211.ezhooktool.core.java.Constructors
@@ -81,9 +77,6 @@ object MobileTypeSingle2Hook : BaseHook() {
     private val isMore200SmallVersion by lazy {
         isMoreSmallVersion(200, 2f)
     }
-    private val isMoreOS3 by lazy {
-        isMoreHyperOSVersion(3f)
-    }
 
     private val DarkIconDispatcherClass by lazy {
         loadClass("com.android.systemui.plugins.DarkIconDispatcher", lpparam.classLoader)
@@ -96,7 +89,7 @@ object MobileTypeSingle2Hook : BaseHook() {
 
     override fun init() {
         hookMobileViewAndVM()
-        if (!showMobileType || isMoreOS3) return
+        if (!showMobileType) return
 
         try {
             method = DarkIconDispatcherClass.getMethod(
@@ -161,13 +154,10 @@ object MobileTypeSingle2Hook : BaseHook() {
 
     private fun hookMobileViewAndVM() {
         if (showMobileType || mobileNetworkType == 3) {
-            if (isMoreAndroidVersion(36) || isMoreHyperOSVersion(3f)) {
-                loadClass("com.miui.systemui.statusbar.views.MobileTypeDrawable")
-            } else {
-                loadClass("com.android.systemui.statusbar.views.MobileTypeDrawable")
-            }.findMethod { name("measure") }.createHook {
-                returnConstant(null)
-            }
+            loadClass("com.android.systemui.statusbar.views.MobileTypeDrawable")
+                .findMethod { name("measure") }.createHook {
+                    returnConstant(null)
+                }
         }
 
         Constructors.find(miuiCellularIconVM).first().createAfterHook { param ->
@@ -193,20 +183,9 @@ object MobileTypeSingle2Hook : BaseHook() {
                 if (slotIndex == -1) {
                     return@createAfterHook
                 }
-                var containerLeft: ViewGroup?
-                var containerRight: ViewGroup? = null
-
                 val mobileGroup = rootView.findViewByIdName("mobile_group") as LinearLayout
-
-                if (isMoreOS3) {
-                    containerLeft =
-                        mobileGroup.findViewByIdName("mobile_signal_container") as ViewGroup
-                } else {
-                    containerLeft =
-                        mobileGroup.findViewByIdName("mobile_container_left") as ViewGroup
-                    containerRight =
-                        mobileGroup.findViewByIdName("mobile_container_right") as ViewGroup
-                }
+                val containerLeft = mobileGroup.findViewByIdName("mobile_container_left") as ViewGroup
+                val containerRight = mobileGroup.findViewByIdName("mobile_container_right") as ViewGroup
 
                 // 添加大 5G 并设置样式
                 if (showMobileType) {
@@ -271,9 +250,7 @@ object MobileTypeSingle2Hook : BaseHook() {
                                 if (subId == SubscriptionManager.getDefaultDataSubscriptionId()) {
                                     val paddingLeft = if (it || hideIndicator) 20 else 0
                                     containerLeft.setPadding(if (!it) 0 else paddingLeft, 0, 0, 0)
-                                    if (!isMoreOS3) {
-                                        containerRight?.setPadding(paddingLeft, 0, 0, 0)
-                                    }
+                                    containerRight.setPadding(paddingLeft, 0, 0, 0)
                                 }
 
                                 setStateFlowValue(
@@ -319,14 +296,8 @@ object MobileTypeSingle2Hook : BaseHook() {
 
     @SuppressLint("NewApi")
     private fun setOnDataChangedListener(mobileUiAdapter: Any) {
-        val miuiInt = if (isMoreAndroidVersion(36)) {
-            mobileUiAdapter.getObjectFieldAs<Any>("mobileIconsViewModel")
-                .getObjectFieldAs<Any>("miuiIntsLazy")
-                .callMethodOrNull("get")
-        } else {
-            mobileUiAdapter.getObjectFieldAs<Any>("mobileIconsViewModel")
-                .getObjectFieldAs<Any>("miuiInt")
-        } ?: return
+        val miuiInt = mobileUiAdapter.getObjectFieldAs<Any>("mobileIconsViewModel")
+            .getObjectFieldAs<Any>("miuiInt")
 
         val defaultConnections = miuiInt.getObjectFieldAs<Any>("connectRepo")
             .getObjectFieldAs<Any>("defaultConnections")
@@ -346,14 +317,8 @@ object MobileTypeSingle2Hook : BaseHook() {
             SubscriptionManagerProvider(EzXposed.appContext).getActiveSubscriptionIdList(true)
                 .forEach { subId ->
                     runCatching {
-                        if (isMoreAndroidVersion(36)) {
-                            getMobileViewBySubId36(subId) { view ->
-                                setSubId(view, subId, isNoDataConnected, defaultConnections, it)
-                            }
-                        } else {
-                            getMobileViewBySubId(subId) { view ->
-                                setSubId(view, subId, isNoDataConnected, defaultConnections, it)
-                            }
+                        getMobileViewBySubId(subId) { view ->
+                            setSubId(view, subId, isNoDataConnected, defaultConnections, it)
                         }
                     }.onFailure { e ->
                         XposedLog.e(TAG, lpparam.packageName, "setOnDataChangedListener error: ${e.message}")
@@ -370,18 +335,8 @@ object MobileTypeSingle2Hook : BaseHook() {
         defaultConnections: Any,
         booleans: BooleanArray
     ) {
-        var containerLeft: ViewGroup?
-        var containerRight: ViewGroup? = null
-
-        if (isMoreOS3) {
-            containerLeft =
-                view.findViewByIdName("mobile_signal_container") as ViewGroup
-        } else {
-            containerLeft =
-                view.findViewByIdName("mobile_container_left") as ViewGroup
-            containerRight =
-                view.findViewByIdName("mobile_container_right") as ViewGroup
-        }
+        val containerLeft = view.findViewByIdName("mobile_container_left") as ViewGroup
+        val containerRight = view.findViewByIdName("mobile_container_right") as ViewGroup
 
         val b = !showMobileType && mobileNetworkType == 4
         if (subId == SubscriptionManager.getDefaultDataSubscriptionId()) {
@@ -395,13 +350,10 @@ object MobileTypeSingle2Hook : BaseHook() {
                 ?.getBooleanField("isDefault")
 
             if (!showMobileType) {
-                // Todo: Android 16 此处值获取异常，无法判断，待修复
                 val type = defaultConnections == true && !isEnableDouble && !booleans[SubscriptionManager.getSlotIndex(subId)]
                 val paddingLeft = if (isNoDataConnected || type) 20 else 0
                 containerLeft.setPadding(if (!isNoDataConnected) 0 else paddingLeft, 0, 0, 0)
-                if (!isMoreOS3) {
-                    containerRight?.setPadding(paddingLeft, 0, 0, 0)
-                }
+                containerRight.setPadding(paddingLeft, 0, 0, 0)
             }
         } else if (!isEnableDouble) {
             if (b) {
@@ -410,33 +362,9 @@ object MobileTypeSingle2Hook : BaseHook() {
             }
             if (!showMobileType) {
                 containerLeft.setPadding(20, 0, 0, 0)
-                if (!isMoreOS3) {
-                    containerRight?.setPadding(0, 0, 0, 0)
-                }
+                containerRight.setPadding(0, 0, 0, 0)
             }
         }
-    }
-
-    private fun getMobileViewBySubId36(subId: Int, callback: (View) -> Unit) {
-        statusBarIconControllerImpl.findMethod { name("addIconGroup") }
-            .createAfterHook {
-                val iconGroups = it.thisObject.getObjectFieldAs<ArrayList<*>>("mIconGroups")
-                val iconList = it.thisObject.getObjectFieldAs<Any>("mStatusBarIconList")
-
-                val viewIndex = iconList.callMethodAs<Int>("getViewIndex", subId, "mobile")
-                iconGroups.forEach { iconManager ->
-                    val child = iconManager
-                        ?.getObjectFieldAs<ViewGroup>("mGroup")
-                        ?.getChildAt(viewIndex)
-
-                    if (child is View &&
-                        "ModernStatusBarMobileView" == child::class.java.simpleName &&
-                        "mobile" == child.getObjectField("slot")
-                    ) {
-                        callback(child)
-                    }
-                }
-            }
     }
 
     private fun getMobileViewBySubId(subId: Int, callback: (View) -> Unit) {

@@ -21,7 +21,6 @@ package com.sevtinge.hyperceiler.libhook.rules.systemui.plugin.systemui
 import android.view.View
 import android.view.ViewGroup
 import com.sevtinge.hyperceiler.common.log.XposedLog
-import com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreHyperOSVersion
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.tool.AppsTool
 import io.github.lingqiqi5211.ezhooktool.core.callMethod
 import io.github.lingqiqi5211.ezhooktool.core.callStaticMethod
@@ -33,32 +32,17 @@ import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createBeforeHook
 
 object NewBrightnessPct {
     fun initLoaderHook(classLoader: ClassLoader) {
-        if (isMoreHyperOSVersion(3f)) {
-            loadClass($$"miui.systemui.controlcenter.panel.secondary.brightness.BrightnessPanelSliderDelegate$prepareShow$5", classLoader)
-                .findMethod { name("onStartTrackingTouch") }
-                .createBeforeHook {
-                    startPct(it)
-                }
+        loadClass($$"miui.systemui.controlcenter.panel.main.brightness.BrightnessSliderController$seekBarListener$1", classLoader)
+            .findMethod { name("onStartTrackingTouch") }
+            .createBeforeHook {
+                startPct(it)
+            }
 
-            loadClass($$"miui.systemui.controlcenter.panel.secondary.brightness.BrightnessPanelSliderDelegate$seekBarListener$1", classLoader)
-                .findMethod { name("onStartTrackingTouch") }
-                .createBeforeHook {
-                    startPct(it)
-                }
-
-        } else {
-            loadClass($$"miui.systemui.controlcenter.panel.main.brightness.BrightnessSliderController$seekBarListener$1", classLoader)
-                .findMethod { name("onStartTrackingTouch") }
-                .createBeforeHook {
-                    startPct(it)
-                }
-
-            loadClass($$"miui.systemui.controlcenter.panel.main.brightness.BrightnessPanelSliderController$seekBarListener$1", classLoader)
-                .findMethod { name("onStartTrackingTouch") }
-                .createBeforeHook {
-                    startPct(it)
-                }
-        }
+        loadClass($$"miui.systemui.controlcenter.panel.main.brightness.BrightnessPanelSliderController$seekBarListener$1", classLoader)
+            .findMethod { name("onStartTrackingTouch") }
+            .createBeforeHook {
+                startPct(it)
+            }
     }
 
     private fun startPct(it: HookParam) {

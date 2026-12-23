@@ -28,12 +28,8 @@ import androidx.core.graphics.scale
 import com.sevtinge.hyperceiler.common.log.XposedLog
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
-import com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreAndroidVersion
 import com.sevtinge.hyperceiler.libhook.utils.api.DisplayUtils.dp2px
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.controlcenter.PublicClass.mediaControlPanel
-import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.controlcenter.PublicClass.miuiMediaNotificationControllerImpl
-import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.controlcenter.PublicClass.miuiMediaViewControllerImpl
-import io.github.lingqiqi5211.ezhooktool.core.java.Constructors
 import io.github.lingqiqi5211.ezhooktool.core.java.Methods
 import io.github.lingqiqi5211.ezhooktool.xposed.EzXposed.appContext
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createAfterHook
@@ -152,141 +148,45 @@ object MediaViewLayout : BaseHook() {
         PrefsBridge.getInt("system_ui_control_center_media_control_media_button_custom", 140)
     }
 
-    private val isAndroidB by lazy {
-        isMoreAndroidVersion(36)
-    }
-
     override fun init() {
-        // a16
-        // 虽然可以但还是太抽象了
-        /*if (actionsOrder != 0) {
-            miuiMediaViewControllerImpl!!.apply {
-                var isHook = false
-
-                Methods.find(this).findOnlyClass().filterByName("bindButtonCommon")
-                    .first()
-                    .createBeforeHook {
-                        if (!isHook) it.result = null
-                    }
-
-                Methods.find(this).findOnlyClass().filterByName("bindMediaData")
-                    .first()
-                    .createAfterHook {
-                        val media =
-                            it.args[0].getObjectField("semanticActions") ?: return@createAfterHook
-                        val holder =
-                            it.thisObject.getObjectField("holder") ?: return@createAfterHook
-                        val prevOrCustom = media.getObjectField("prevOrCustom")
-                        val playOrPause = media.getObjectField("playOrPause")
-                        val nextOrCustom = media.getObjectField("nextOrCustom")
-                        val custom0 = media.getObjectField("custom0")
-                        val custom1 = media.getObjectField("custom1")
-                        val action0 = holder.getObjectField("action0") as ImageView
-                        val action1 = holder.getObjectField("action1") as ImageView
-                        val action2 = holder.getObjectField("action2") as ImageView
-                        val action3 = holder.getObjectField("action3") as ImageView
-                        val action4 = holder.getObjectField("action4") as ImageView
-
-                        val order = when (actionsOrder) {
-                            1 -> listOf(prevOrCustom, playOrPause, nextOrCustom, custom0, custom1)
-                            else -> listOf(playOrPause, prevOrCustom, nextOrCustom, custom0, custom1)
-                        }
-                        val actions = listOf(action0, action1, action2, action3, action4)
-
-                        actions.zip(order).forEach { (action, data) ->
-                            isHook = true
-                            it.thisObject.callMethod("bindButtonCommon", action, data)
-                            isHook = false
-                        }
-                    }
-            }
-        }*/
-
         if (actionsOrder != 0) {
-            if (isAndroidB) {
-                Constructors.find(mediaButtonClass!!).first()
-                    .createAfterHook {
-                        val media = it.thisObject
-                        val custom0 = media.getObjectField("custom0")
-                        val prevOrCustom = media.getObjectField("prevOrCustom")
-                        val playOrPause = media.getObjectField("playOrPause")
-                        val nextOrCustom = media.getObjectField("nextOrCustom")
-                        val custom1 = media.getObjectField("custom1")
-
-                        when (actionsOrder) {
-                            1 -> {
-                                media.setObjectField("custom0", prevOrCustom)
-                                media.setObjectField("prevOrCustom", playOrPause)
-                                media.setObjectField("playOrPause", nextOrCustom)
-                                media.setObjectField("nextOrCustom", custom0)
-                                media.setObjectField("custom1", custom1)
-                            }
-
-                            2 -> {
-                                media.setObjectField("custom0", playOrPause)
-                                media.setObjectField("prevOrCustom", prevOrCustom)
-                                media.setObjectField("playOrPause", nextOrCustom)
-                                media.setObjectField("nextOrCustom", custom0)
-                                media.setObjectField("custom1", custom1)
-                            }
+            Methods.find(mediaButtonClass!!).findOnlyClass()
+                .filterByName("getActionById")
+                .first()
+                .createBeforeHook {
+                    val id = it.args[0] as Int
+                    XposedLog.d(TAG, "getActionById: $id, actionsOrder: $actionsOrder")
+                    when (id) {
+                        action0 -> {
+                            it.result =
+                                if (actionsOrder == 1) it.thisObject.getObjectField("prevOrCustom")
+                                else it.thisObject.getObjectField("playOrPause")
                         }
-                    }
-            } else {
-                Methods.find(mediaButtonClass!!).findOnlyClass()
-                    .filterByName("getActionById")
-                    .first()
-                    .createBeforeHook {
-                        val id = it.args[0] as Int
-                        XposedLog.d(TAG, "getActionById: $id, actionsOrder: $actionsOrder")
-                        when (id) {
-                            action0 -> {
-                                it.result =
-                                    if (actionsOrder == 1) it.thisObject.getObjectField("prevOrCustom")
-                                    else it.thisObject.getObjectField("playOrPause")
-                            }
-                            action1 -> {
-                                it.result =
-                                    if (actionsOrder == 1) it.thisObject.getObjectField("playOrPause")
-                                    else it.thisObject.getObjectField("prevOrCustom")
-                            }
-                            action2 -> it.result = it.thisObject.getObjectField("nextOrCustom")
-                            action3 -> it.result = it.thisObject.getObjectField("custom0")
-                            action4 -> it.result = it.thisObject.getObjectField("custom1")
+                        action1 -> {
+                            it.result =
+                                if (actionsOrder == 1) it.thisObject.getObjectField("playOrPause")
+                                else it.thisObject.getObjectField("prevOrCustom")
                         }
+                        action2 -> it.result = it.thisObject.getObjectField("nextOrCustom")
+                        action3 -> it.result = it.thisObject.getObjectField("custom0")
+                        action4 -> it.result = it.thisObject.getObjectField("custom1")
                     }
-            }
+                }
         }
 
-
         if (album == 2 || headerMargin != 21.0f || headerPadding != 2.0f || actionsLeftAligned || hideSeamless) {
-            if (isAndroidB) {
-                // 暂不生效
-                Constructors.find(miuiMediaNotificationControllerImpl!!)
-                    .first().createAfterHook {
-                        val normalLayout =
-                            it.thisObject.getObjectFieldOrNull("normalLayout")
-                                ?: return@createAfterHook
-                        updateConstraintSet(normalLayout)
-                    }
-            } else {
-                Methods.find(mediaViewControllerClass!!).findOnlyClass()
-                    .filterByName("loadLayoutForType")
-                    .first().createAfterHook {
-                        val expandedLayout = it.thisObject.getObjectFieldOrNull("expandedLayout")
-                            ?: return@createAfterHook
-                        updateConstraintSet(expandedLayout)
-                    }
-            }
+            Methods.find(mediaViewControllerClass!!).findOnlyClass()
+                .filterByName("loadLayoutForType")
+                .first().createAfterHook {
+                    val expandedLayout = it.thisObject.getObjectFieldOrNull("expandedLayout")
+                        ?: return@createAfterHook
+                    updateConstraintSet(expandedLayout)
+                }
         }
 
         if (type != 140 || typeCustom != 140) {
             val drawableUtils = findClass("com.miui.utils.DrawableUtils", lpparam.classLoader)
-            val controllerClass = if (isAndroidB) {
-                miuiMediaViewControllerImpl!!
-            } else {
-                mediaControlPanel!!
-            }
-            Methods.find(controllerClass).findOnlyClass()
+            Methods.find(mediaControlPanel!!).findOnlyClass()
                 .filterByName("bindButtonCommon")
                 .first().createBeforeHook {
                     val mediaAction = it.args[1] ?: return@createBeforeHook

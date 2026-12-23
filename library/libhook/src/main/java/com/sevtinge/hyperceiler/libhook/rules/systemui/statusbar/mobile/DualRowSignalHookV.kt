@@ -30,8 +30,6 @@ import com.sevtinge.hyperceiler.common.log.XposedLog
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge
 import com.sevtinge.hyperceiler.common.utils.api.ProjectApi
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
-import com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreAndroidVersion
-import com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreHyperOSVersion
 import com.sevtinge.hyperceiler.libhook.utils.api.DisplayUtils
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.StateFlowHelper.setStateFlowValue
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.Dependency
@@ -189,11 +187,7 @@ class DualRowSignalHookV : BaseHook() {
                         tag = "mobile_signal2"
                     }
 
-                    val signalGroup = if (isMoreAndroidVersion(36)) {
-                        mobileSignal.parent as ViewGroup
-                    } else {
-                        mobileSignal.parent as FrameLayout
-                    }
+                    val signalGroup = mobileSignal.parent as FrameLayout
                     signalGroup.addView(
                         mobileSignal2,
                         ViewGroup.LayoutParams(
@@ -202,17 +196,15 @@ class DualRowSignalHookV : BaseHook() {
                         )
                     )
 
-                    if (!isMoreHyperOSVersion(3f)) {
-                        fun adjustTopMargin(view: View?) {
-                            (view?.layoutParams as? FrameLayout.LayoutParams)?.let {
-                                it.topMargin = -18
-                                view.layoutParams = it
-                            }
+                    fun adjustTopMargin(view: View?) {
+                        (view?.layoutParams as? FrameLayout.LayoutParams)?.let {
+                            it.topMargin = -18
+                            view.layoutParams = it
                         }
-                        adjustTopMargin(mobileGroup.findViewByIdName("mobile_small_hd") as? ImageView)
-                        adjustTopMargin(mobileGroup.findViewByIdName("mobile_small_roam") as? ImageView)
-                        adjustTopMargin(mobileGroup.findViewByIdName("mobile_satellite") as? ImageView)
                     }
+                    adjustTopMargin(mobileGroup.findViewByIdName("mobile_small_hd") as? ImageView)
+                    adjustTopMargin(mobileGroup.findViewByIdName("mobile_small_roam") as? ImageView)
+                    adjustTopMargin(mobileGroup.findViewByIdName("mobile_satellite") as? ImageView)
 
                     if (verticalOffset != 40) {
                         signalGroup.translationY = DisplayUtils.dp2px(
@@ -220,24 +212,16 @@ class DualRowSignalHookV : BaseHook() {
                         ).toFloat()
                     }
 
-                    if (isMoreAndroidVersion(36)) {
-                        val lp = mobileSignal.layoutParams as ViewGroup.LayoutParams
-                        lp.width = ViewGroup.LayoutParams.WRAP_CONTENT
-                        lp.height = if (iconScale != 100) DisplayUtils.dp2px(iconScale / 10 * 2.0f) else ViewGroup.LayoutParams.MATCH_PARENT
-                        mobileSignal.layoutParams = lp
-                        mobileSignal2.layoutParams = lp
+                    val lp = mobileSignal.layoutParams as FrameLayout.LayoutParams
+                    lp.width = ViewGroup.LayoutParams.WRAP_CONTENT
+                    if (iconScale != 100) {
+                        lp.height = DisplayUtils.dp2px(iconScale / 10 * 2.0f)
+                        lp.gravity = Gravity.CENTER
                     } else {
-                        val lp = mobileSignal.layoutParams as FrameLayout.LayoutParams
-                        lp.width = ViewGroup.LayoutParams.WRAP_CONTENT
-                        if (iconScale != 100) {
-                            lp.height = DisplayUtils.dp2px(iconScale / 10 * 2.0f)
-                            lp.gravity = Gravity.CENTER
-                        } else {
-                            lp.height = ViewGroup.LayoutParams.MATCH_PARENT
-                        }
-                        mobileSignal.layoutParams = lp
-                        mobileSignal2.layoutParams = lp
+                        lp.height = ViewGroup.LayoutParams.MATCH_PARENT
                     }
+                    mobileSignal.layoutParams = lp
+                    mobileSignal2.layoutParams = lp
 
                     mobileSignal.setAdditionalInstanceField("subId", subId)
                 }
@@ -429,11 +413,7 @@ class DualRowSignalHookV : BaseHook() {
             return
         }
 
-        val signalGroup = if (isMoreAndroidVersion(36)) {
-            mobileSignal.parent as ViewGroup
-        } else {
-            mobileSignal.parent as FrameLayout
-        }
+        val signalGroup = mobileSignal.parent as FrameLayout
         val mobileSignal2 = signalGroup.findViewWithTag<ImageView?>("mobile_signal2")
         val isUseTint = tintLightColor.first
         val isLight = tintLightColor.second

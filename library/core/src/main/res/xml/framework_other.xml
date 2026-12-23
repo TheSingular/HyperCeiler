@@ -185,13 +185,6 @@
             android:key="prefs_key_system_framework_clipboard_whitelist_apps"
             android:title="@string/system_framework_clipboard_whitelist_list" />
 
-        <EditTextPreference
-            android:defaultValue="com.fooview.android.fooview"
-            android:key="prefs_key_system_framework_clipboard_whitelist_list"
-            android:summary="@string/system_framework_clipboard_whitelist_list_desc"
-            android:title="@string/system_framework_clipboard_whitelist_list"
-            app:isPreferenceVisible="false" />
-
         <SwitchPreference
             android:defaultValue="false"
             android:key="prefs_key_system_framework_allow_disable_protected_package"
@@ -261,13 +254,7 @@
     <PreferenceCategory
         android:title="@string/system_framework_other_title"
         app:isPreferenceVisible="false">
-        <SwitchPreference
-            android:defaultValue="false"
-            android:key="prefs_key_system_framework_auto_start_menu"
-            android:title="@string/system_framework_auto_start_menu" />
-
         <Preference
-            android:dependency="prefs_key_system_framework_auto_start_menu"
             android:key="prefs_key_system_framework_auto_start_apps"
             android:summary="@string/system_framework_auto_start_apps_desc"
             android:title="@string/system_framework_auto_start_apps" />

@@ -19,17 +19,12 @@
 package com.sevtinge.hyperceiler.libhook.rules.systemui.statusbar.icon.all
 
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
-import com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isHyperOSVersion
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.beforeHookConstructor
 import io.github.lingqiqi5211.ezhooktool.core.loadClass
 
 object SwapWiFiAndMobileNetwork : BaseHook() {
     val mSignalIcons by lazy {
-        if (isHyperOSVersion(3f)) {
-            arrayOf("wifi", "demo_wifi", "mobile", "demo_mobile", "no_sim")
-        } else {
-            arrayOf("hotspot", "slave_wifi", "wifi", "demo_wifi", "no_sim", "mobile", "demo_mobile", "airplane")
-        }
+        arrayOf("hotspot", "slave_wifi", "wifi", "demo_wifi", "no_sim", "mobile", "demo_mobile", "airplane")
     }
 
     override fun init() {
@@ -48,11 +43,7 @@ object SwapWiFiAndMobileNetwork : BaseHook() {
                     val mSignalRelatedIcons = ArrayList(listOf(*mSignalIcons))
 
                     removedIcons.clear()
-                    startIndex = if (isHyperOSVersion(3f)) {
-                        maxOf(allStatusIcons.indexOf("network_speed"), allStatusIcons.indexOf("hd"))
-                    } else {
-                        allStatusIcons.indexOf("hd")
-                    }
+                    startIndex = allStatusIcons.indexOf("hd")
                     allStatusIcons.addAll(startIndex + 1, mSignalRelatedIcons)
                     param.args[0] = allStatusIcons.map { it as String }.toTypedArray()
                 }

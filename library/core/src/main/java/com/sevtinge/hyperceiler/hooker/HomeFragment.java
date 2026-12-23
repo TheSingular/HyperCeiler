@@ -19,9 +19,6 @@
 
 package com.sevtinge.hyperceiler.hooker;
 
-
-import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreHyperOSVersion;
-
 import com.sevtinge.hyperceiler.prefs.LayoutPreference;
 import com.sevtinge.hyperceiler.core.R;
 import com.sevtinge.hyperceiler.dashboard.DashboardFragment;
@@ -33,9 +30,6 @@ public class HomeFragment extends DashboardFragment {
 
     @Override
     public int getPreferenceScreenResId() {
-        if (isMoreHyperOSVersion(3f)) {
-            return R.xml.home_new;
-        }
         return R.xml.home;
     }
 

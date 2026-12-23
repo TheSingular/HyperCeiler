@@ -20,7 +20,6 @@ package com.sevtinge.hyperceiler.hooker.systemui;
 
 import static com.sevtinge.hyperceiler.common.utils.ShellUtils.rootExecCmd;
 import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.getWhoAmI;
-import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreHyperOSVersion;
 
 import android.os.Handler;
 import android.os.Looper;
@@ -70,16 +69,12 @@ public class TileSettings extends DashboardFragment implements Preference.OnPref
             mMaxBrightness = Integer.parseInt(rootExecCmd("cat /sys/class/backlight/panel0-backlight/max_brightness"));
         } catch (Exception ignore) {}
 
-        if (!isMoreHyperOSVersion(3f)) {
-            mTaplus.setOnPreferenceChangeListener(
-                (preference, o) -> {
-                    killTaplus();
-                    return true;
-                }
-            );
-        } else {
-            setFuncHint(mTaplus, 1);
-        }
+        mTaplus.setOnPreferenceChangeListener(
+            (preference, o) -> {
+                killTaplus();
+                return true;
+            }
+        );
 
         if (getWhoAmI().equals("root") && mMaxBrightness > 2048) {
             mSunshineModeHigh.setVisible(true);

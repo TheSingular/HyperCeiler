@@ -18,7 +18,6 @@
  */
 package com.sevtinge.hyperceiler.libhook.rules.systemui.statusbar.island
 
-import android.os.Bundle
 import android.service.notification.StatusBarNotification
 import android.view.Choreographer
 import android.widget.TextView
@@ -26,11 +25,9 @@ import com.hchen.superlyricapi.SuperLyricData
 import com.sevtinge.hyperceiler.common.log.XposedLog
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge
 import com.sevtinge.hyperceiler.libhook.appbase.systemui.MusicBaseHook
-import com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreHyperOSVersion
 import io.github.lingqiqi5211.ezhooktool.core.callMethod
 import io.github.lingqiqi5211.ezhooktool.core.findMethod
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getFloatField
-import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getObjectField
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getObjectFieldOrNull
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getObjectFieldOrNullAs
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.interceptHookConstructor
@@ -133,23 +130,6 @@ object FocusNotifLyric : MusicBaseHook() {
         }.onFailure {
             XposedLog.e(TAG, "canCustomFocus failed, ${it.message}")
         }
-
-        if (!isMoreHyperOSVersion(3f)) return
-        runCatching {
-            loadClass($$"miui.systemui.notification.auth.AuthManager$AuthServiceCallback$onAuthResult$1",classLoader).findMethod { name("invokeSuspend") }.createHook {
-                    before { param ->
-                        val obj = param.thisObject
-                        // 访问字段 "$authBundle"
-                        val bundle = obj.getObjectField($$"$authBundle") as Bundle
-                        XposedLog.d(TAG, "authBundle result_code:${bundle.getInt("result_code", 114514)}")
-                        bundle.putInt("result_code",0)
-                    }
-                }
-        }.onFailure {
-            XposedLog.e(TAG, "invokeSuspend failed, ${it.message}")
-        }
-        // 启用debug日志
-        // setStaticObject(loadClass("miui.systemui.notification.NotificationUtil", classLoader), "DEBUG", true)
     }
 
     override fun onSuperLyric(packageName: String?, data: SuperLyricData) {

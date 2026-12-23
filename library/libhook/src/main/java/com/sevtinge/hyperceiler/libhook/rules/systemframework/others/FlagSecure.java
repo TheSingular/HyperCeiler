@@ -3,7 +3,6 @@ package com.sevtinge.hyperceiler.libhook.rules.systemframework.others;
 import static com.sevtinge.hyperceiler.libhook.base.BaseHook.deoptimizeMethods;
 
 import android.hardware.display.DisplayManager;
-import android.os.Build;
 
 import com.sevtinge.hyperceiler.common.log.XposedLog;
 
@@ -102,11 +101,7 @@ public class FlagSecure {
         public Object intercept(XposedInterface.Chain chain) throws Throwable {
             var captureArgs = chain.getArg(0);
             try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA && isAtLeastBaklava1()) {
-                    captureSecureLayersField.set(captureArgs, 1);
-                } else {
-                    captureSecureLayersField.set(captureArgs, true);
-                }
+                captureSecureLayersField.set(captureArgs, true);
             } catch (IllegalAccessException t) {
                 XposedLog.e(TAG, "system", "ScreenCaptureHooker failed", t);
             }
@@ -199,17 +194,9 @@ public class FlagSecure {
     }
 
     private void hookScreenCapture(ClassLoader classLoader) throws ClassNotFoundException, NoSuchFieldException {
-        Class<?> screenCaptureClazz;
-        Class<?> captureArgsClazz;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA && isAtLeastBaklava1()) {
-            screenCaptureClazz = classLoader.loadClass("android.window.ScreenCaptureInternal");
-            captureArgsClazz = classLoader.loadClass("android.window.ScreenCaptureInternal$CaptureArgs");
-        } else {
-            screenCaptureClazz = classLoader.loadClass("android.window.ScreenCapture");
-            captureArgsClazz = classLoader.loadClass("android.window.ScreenCapture$CaptureArgs");
-        }
-        captureSecureLayersField = captureArgsClazz.getDeclaredField(Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
-            isAtLeastBaklava1() ? "mSecureContentPolicy" : "mCaptureSecureLayers");
+        Class<?> screenCaptureClazz = classLoader.loadClass("android.window.ScreenCapture");
+        Class<?> captureArgsClazz = classLoader.loadClass("android.window.ScreenCapture$CaptureArgs");
+        captureSecureLayersField = captureArgsClazz.getDeclaredField("mCaptureSecureLayers");
         captureSecureLayersField.setAccessible(true);
         hookMethods(screenCaptureClazz, screenCaptureHooker, "nativeCaptureDisplay");
         hookMethods(screenCaptureClazz, screenCaptureHooker, "nativeCaptureLayers");
@@ -261,30 +248,5 @@ public class FlagSecure {
                 return hooker.intercept(chain);
             }
         });
-    }
-
-    private static boolean isAtLeastBaklava1() {
-        try {
-            int sdkFull = -1;
-            try {
-                Field f = Build.VERSION.class.getDeclaredField("SDK_INT_FULL");
-                f.setAccessible(true);
-                sdkFull = f.getInt(null);
-            } catch (Throwable ignored) {
-            }
-
-            int baklava1 = Integer.MAX_VALUE;
-            try {
-                Class<?> codesFull = Class.forName("android.os.Build$VERSION_CODES_FULL");
-                Field f2 = codesFull.getDeclaredField("BAKLAVA_1");
-                f2.setAccessible(true);
-                baklava1 = f2.getInt(null);
-            } catch (Throwable ignored) {
-            }
-
-            return sdkFull >= 0 && baklava1 != Integer.MAX_VALUE && sdkFull >= baklava1;
-        } catch (Throwable t) {
-            return false;
-        }
     }
 }

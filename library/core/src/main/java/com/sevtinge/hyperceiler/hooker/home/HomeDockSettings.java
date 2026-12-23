@@ -19,7 +19,6 @@
 package com.sevtinge.hyperceiler.hooker.home;
 
 import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.Miui.isPad;
-import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreHyperOSVersion;
 
 import androidx.annotation.NonNull;
 import androidx.preference.Preference;
@@ -66,15 +65,6 @@ public class HomeDockSettings extends DashboardFragment implements Preference.On
 
         int mBlurMode = PrefsBridge.getStringAsInt("prefs_key_home_dock_add_blur", 0);
         mDockBackgroundBlurEnable = findPreference("prefs_key_home_dock_add_blur");
-
-        if (isMoreHyperOSVersion(3f)) {
-            if (mBlurMode == 2) {
-                cleanKey(mDockBackgroundBlurEnable.getKey());
-            }
-
-            mDockBackgroundBlurEnable.setEntries(R.array.blur_switch_new);
-            mDockBackgroundBlurEnable.setEntryValues(R.array.blur_switch_value_new);
-        }
 
         setCanBeVisible(mBlurMode);
         mDockBackgroundBlurEnable.setOnPreferenceChangeListener(this);

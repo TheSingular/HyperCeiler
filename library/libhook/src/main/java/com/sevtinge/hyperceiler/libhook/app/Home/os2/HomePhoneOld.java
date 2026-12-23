@@ -36,18 +36,12 @@ import com.sevtinge.hyperceiler.libhook.rules.home.WidgetCornerRadius;
 import com.sevtinge.hyperceiler.libhook.rules.home.dock.DisableRecentsIcon;
 import com.sevtinge.hyperceiler.libhook.rules.home.dock.DockCustom;
 import com.sevtinge.hyperceiler.libhook.rules.home.dock.DockCustomNew;
-import com.sevtinge.hyperceiler.libhook.rules.home.dock.FoldDock;
-import com.sevtinge.hyperceiler.libhook.rules.home.dock.HideDock;
 import com.sevtinge.hyperceiler.libhook.rules.home.dock.ShowDockIconTitle;
-import com.sevtinge.hyperceiler.libhook.rules.home.dock.SlideUpOnlyShowDock;
 import com.sevtinge.hyperceiler.libhook.rules.home.drawer.AllAppsContainerViewBlur;
 import com.sevtinge.hyperceiler.libhook.rules.home.drawer.AllAppsContainerViewSuperBlur;
 import com.sevtinge.hyperceiler.libhook.rules.home.drawer.AppDrawer;
 import com.sevtinge.hyperceiler.libhook.rules.home.drawer.PinyinArrangement;
-import com.sevtinge.hyperceiler.libhook.rules.home.folder.BigFolderIcon;
 import com.sevtinge.hyperceiler.libhook.rules.home.folder.BigFolderIconBlur;
-import com.sevtinge.hyperceiler.libhook.rules.home.folder.BigFolderIconBlur1x2;
-import com.sevtinge.hyperceiler.libhook.rules.home.folder.BigFolderIconBlur2x1;
 import com.sevtinge.hyperceiler.libhook.rules.home.folder.BigFolderItemMaxCount;
 import com.sevtinge.hyperceiler.libhook.rules.home.folder.FolderAnimation;
 import com.sevtinge.hyperceiler.libhook.rules.home.folder.FolderAutoClose;
@@ -65,7 +59,6 @@ import com.sevtinge.hyperceiler.libhook.rules.home.gesture.QuickBack;
 import com.sevtinge.hyperceiler.libhook.rules.home.gesture.ShakeDevice;
 import com.sevtinge.hyperceiler.libhook.rules.home.layout.HotSeatsHeight;
 import com.sevtinge.hyperceiler.libhook.rules.home.layout.HotSeatsMarginBottom;
-import com.sevtinge.hyperceiler.libhook.rules.home.layout.HotSeatsMarginTop;
 import com.sevtinge.hyperceiler.libhook.rules.home.layout.IndicatorMarginBottom;
 import com.sevtinge.hyperceiler.libhook.rules.home.layout.LayoutRules;
 import com.sevtinge.hyperceiler.libhook.rules.home.layout.SearchBarMarginBottom;
@@ -98,7 +91,6 @@ import com.sevtinge.hyperceiler.libhook.rules.home.recent.RecentResource;
 import com.sevtinge.hyperceiler.libhook.rules.home.recent.RecentText;
 import com.sevtinge.hyperceiler.libhook.rules.home.recent.RemoveCardAnim;
 import com.sevtinge.hyperceiler.libhook.rules.home.recent.RemoveIcon;
-import com.sevtinge.hyperceiler.libhook.rules.home.recent.RemoveLeftShare;
 import com.sevtinge.hyperceiler.libhook.rules.home.recent.ShowLaunch;
 import com.sevtinge.hyperceiler.libhook.rules.home.recent.TaskViewHeaderOffset;
 import com.sevtinge.hyperceiler.libhook.rules.home.recent.TaskViewHeaderTitlePadding;
@@ -151,7 +143,6 @@ public class HomePhoneOld extends BaseLoad {
         initHook(new ScreenSwipe(), gesturesEnabled);
         initHook(new ShakeDevice(), gesturesEnabled && PrefsBridge.getInt("home_gesture_shake_action", 0) > 0);
         initHook(GestureLine.INSTANCE, gesturesEnabled && hasGestureLineAction);
-        // initHook(new SwipeAndStop(), PrefsBridge.getInt("home_gesture_swipe_and_stop_action" ,0) > 0);
 
         initHook(new DisableFullScreenBackGesture(), PrefsBridge.getBoolean("home_navigation_disable_full_screen_back_gesture"));
         initHook(new BackGestureAreaHeight(), PrefsBridge.getInt("home_navigation_back_area_height", 60) != 60);
@@ -162,7 +153,6 @@ public class HomePhoneOld extends BaseLoad {
                 PrefsBridge.getBoolean("home_layout_workspace_padding_bottom_enable") ||
                 PrefsBridge.getBoolean("home_layout_workspace_padding_top_enable") ||
                 PrefsBridge.getBoolean("home_layout_workspace_padding_horizontal_enable"));
-        // initHook(new UnlockGridsNoWord(), PrefsBridge.getBoolean("home_layout_unlock_grids_no_word"));
         initHook(new WorkspacePadding(),
                 PrefsBridge.getBoolean("home_layout_workspace_padding_bottom_enable") ||
                         PrefsBridge.getBoolean("home_layout_workspace_padding_top_enable") ||
@@ -171,7 +161,6 @@ public class HomePhoneOld extends BaseLoad {
 
         initHook(new IndicatorMarginBottom(), PrefsBridge.getBoolean("home_layout_indicator_margin_bottom_enable"));
         initHook(new HotSeatsHeight(), PrefsBridge.getBoolean("home_layout_hotseats_height_enable"));
-        initHook(new HotSeatsMarginTop(), PrefsBridge.getBoolean("home_layout_hotseats_margin_top_enable"));
         initHook(new HotSeatsMarginBottom(), PrefsBridge.getBoolean("home_layout_hotseats_margin_bottom_enable"));
         initHook(new SearchBarMarginWidth(), PrefsBridge.getBoolean("home_layout_searchbar_width_enable"));
         initHook(new SearchBarMarginBottom(), (PrefsBridge.getInt("home_layout_searchbar_margin_bottom", 0) > 0) &&
@@ -187,9 +176,6 @@ public class HomePhoneOld extends BaseLoad {
         initHook(new SmallFolderIconBlur(), PrefsBridge.getBoolean("home_small_folder_icon_bg"));
         initHook(FolderVerticalSpacing.INSTANCE, PrefsBridge.getBoolean("home_folder_vertical_spacing_enable"));
 
-        initHook(new BigFolderIcon(), false);
-        initHook(new BigFolderIconBlur2x1(), PrefsBridge.getBoolean("home_big_folder_icon_bg_2x1"));
-        initHook(new BigFolderIconBlur1x2(), PrefsBridge.getBoolean("home_big_folder_icon_bg_1x2"));
         initHook(new BigFolderIconBlur(), PrefsBridge.getBoolean("home_big_folder_icon_bg"));
         initHook(new BigFolderItemMaxCount(), PrefsBridge.getBoolean("home_big_folder_item_max_count"));
         initHook(new UnlockBlurSupported(), PrefsBridge.getBoolean("home_folder_unlock_blur_supported"));
@@ -213,7 +199,6 @@ public class HomePhoneOld extends BaseLoad {
         initHook(UnlockPin.INSTANCE, PrefsBridge.getBoolean("home_recent_unlock_pin"));
         initHook(RecentText.INSTANCE, !Objects.equals(PrefsBridge.getString("home_recent_text", ""), ""));
         initHook(RemoveIcon.INSTANCE, PrefsBridge.getBoolean("home_recent_remove_icon"));
-        initHook(RemoveLeftShare.INSTANCE, PrefsBridge.getBoolean("home_recent_hide_world_circulate"));
         initHook(RecentResource.INSTANCE, PrefsBridge.getInt("task_view_corners", 20) != 20 ||
                 PrefsBridge.getInt("task_view_header_height", 40) != 40);
         initHook(TaskViewHeaderOffset.INSTANCE, PrefsBridge.getInt("task_view_header_horizontal_offset", 30) != 30);
@@ -259,8 +244,6 @@ public class HomePhoneOld extends BaseLoad {
         initHook(ShowDockIconTitle.INSTANCE, PrefsBridge.getBoolean("home_dock_icon_title"));
         initHook(new HideNavigationBar(), PrefsBridge.getBoolean("system_ui_hide_navigation_bar"));
         initHook(DisableRecentsIcon.INSTANCE, PrefsBridge.getBoolean("home_dock_disable_recents_icon"));
-        initHook(SlideUpOnlyShowDock.INSTANCE, PrefsBridge.getBoolean("home_dock_slide_up_only_show_dock") && !PrefsBridge.getBoolean("home_dock_hide_dock"));
-        initHook(HideDock.INSTANCE, PrefsBridge.getBoolean("home_dock_hide_dock"));
 
         // 其他
         initHook(new LockApp(), PrefsBridge.getBoolean("system_framework_guided_access"));
@@ -281,8 +264,6 @@ public class HomePhoneOld extends BaseLoad {
         // 实验性功能
         initHook(BlurWhenShowShortcutMenu.INSTANCE, PrefsBridge.getBoolean("home_other_shortcut_background_blur"));
         initHook(FolderBlur.INSTANCE, PrefsBridge.getBoolean("home_folder_blur"));
-        initHook(new FoldDock(), PrefsBridge.getBoolean("home_other_fold_dock"));
-        // initHook(new AllAppsBlur); // ??
         initHook(new LargeIconCornerRadius(), PrefsBridge.getBoolean("home_large_icon_enable"));
 
         // 多小窗

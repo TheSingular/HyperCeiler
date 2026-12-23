@@ -58,13 +58,6 @@
 
         <SwitchPreference
             android:defaultValue="false"
-            android:key="prefs_key_home_layout_unlock_grids_no_word"
-            android:summary="@string/home_layout_unlock_grids_no_words_desc"
-            android:title="@string/home_layout_unlock_grids_no_words"
-            app:isPreferenceVisible="false" />
-
-        <SwitchPreference
-            android:defaultValue="false"
             android:key="prefs_key_home_layout_workspace_padding_top_enable"
             android:summary="@string/home_layout_workspace_padding_top_desc"
             android:title="@string/top_margin" />

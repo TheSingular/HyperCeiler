@@ -34,8 +34,6 @@ public class HomeFolderSettings extends DashboardFragment {
     SeekBarPreferenceCompat mFolderShadeLevel;
 
     SwitchPreference mUnlockFolderBlurSupport;
-    SwitchPreference mSmallFolderIconBackgroundCustom1;
-    SwitchPreference mSmallFolderIconBackgroundCustom2;
     SwitchPreference mSmallFolderIconBackgroundCustom3;
 
     @Override
@@ -50,12 +48,8 @@ public class HomeFolderSettings extends DashboardFragment {
         mUnlockFolderBlurSupport = findPreference("prefs_key_home_folder_unlock_blur_supported");
 
         if (isPad()) {
-            mSmallFolderIconBackgroundCustom1 = findPreference("prefs_key_home_big_folder_icon_bg_2x1");
-            mSmallFolderIconBackgroundCustom2 = findPreference("prefs_key_home_big_folder_icon_bg_1x2");
             mSmallFolderIconBackgroundCustom3 = findPreference("prefs_key_home_big_folder_icon_bg");
 
-            mSmallFolderIconBackgroundCustom1.setTitle(R.string.home_big_folder_icon_bg_2x1_n);
-            mSmallFolderIconBackgroundCustom2.setTitle(R.string.home_big_folder_icon_bg_1x2_n);
             mSmallFolderIconBackgroundCustom3.setTitle(R.string.home_big_folder_icon_bg_n);
         }
         setFolderShadeLevelEnable(Integer.parseInt(getSharedPreferences().getString("prefs_key_home_folder_shade", "0")));

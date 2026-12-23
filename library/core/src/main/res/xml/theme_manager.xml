@@ -38,14 +38,5 @@
             android:key="prefs_key_theme_manager_unlock_ai_wallpaper"
             android:defaultValue="false" />
 
-        <fan.preference.DropDownPreference
-            android:key="prefs_key_theme_manager_new_version_code_modify"
-            android:summary="@string/theme_manager_version_code_modify_desc"
-            android:title="@string/theme_manager_version_code_modify"
-            android:defaultValue="0"
-            app:entries="@array/theme_manager_version_code"
-            app:entryValues="@array/theme_manager_version_code_value"
-            app:isPreferenceVisible="false" />
-
     </PreferenceCategory>
 </PreferenceScreen>

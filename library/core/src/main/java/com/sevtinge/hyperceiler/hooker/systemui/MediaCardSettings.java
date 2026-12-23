@@ -18,9 +18,6 @@
  */
 package com.sevtinge.hyperceiler.hooker.systemui;
 
-
-import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreHyperOSVersion;
-
 import androidx.annotation.NonNull;
 import androidx.preference.Preference;
 import androidx.preference.SwitchPreference;
@@ -41,7 +38,6 @@ public class MediaCardSettings extends DashboardFragment implements Preference.O
     DropDownPreference mAlbumMode;
     SwitchPreference mOptAlbum;
     DropDownPreference mProgressMode;
-    DropDownPreference mProgressThumbMode;
     SeekBarPreferenceCompat mProgressModeThickness;
     SeekBarPreferenceCompat mProgressModeCornerRadius;
     ColorPickerPreference mSliderColor;
@@ -63,21 +59,12 @@ public class MediaCardSettings extends DashboardFragment implements Preference.O
         mOptAlbum = findPreference("prefs_key_system_ui_control_center_media_control_album_picture_rounded_corners");
 
         mProgressMode = findPreference("prefs_key_system_ui_control_center_media_control_progress_mode");
-        mProgressThumbMode = findPreference("prefs_key_system_ui_control_center_media_control_progress_thumb_mode");
         mProgressModeThickness = findPreference("prefs_key_system_ui_control_center_media_control_progress_thickness");
         mProgressModeCornerRadius = findPreference("prefs_key_system_ui_control_center_media_control_progress_corner_radius");
         mSliderColor = findPreference("prefs_key_system_ui_control_center_media_control_seekbar_thumb_color");
         mProgressBarColor = findPreference("prefs_key_system_ui_control_center_media_control_seekbar_color");
 
         int mediaBackgroundModeValue = Integer.parseInt(getSharedPreferences().getString("prefs_key_system_ui_control_center_media_control_background_mode", "0"));
-        if (isMoreHyperOSVersion(3f)) {
-            mMediaBackgroundMode.setEntries(R.array.system_ui_control_center_media_control_background_mode_new);
-            mMediaBackgroundMode.setEntryValues(R.array.system_ui_control_center_media_control_background_mode_new_value);
-
-            if (mediaBackgroundModeValue == 5) {
-                cleanKey("prefs_key_system_ui_control_center_media_control_background_mode");
-            }
-        } else setPreVisible(mProgressThumbMode, false);
         mColorAnim.setVisible(mediaBackgroundModeValue != 0 && mediaBackgroundModeValue != 5);
         mInverseColor.setVisible(mediaBackgroundModeValue == 4);
         mBlurRadius.setVisible(mediaBackgroundModeValue == 2);
@@ -91,14 +78,10 @@ public class MediaCardSettings extends DashboardFragment implements Preference.O
         mMediaBackgroundMode.setOnPreferenceChangeListener(this);
         mProgressMode.setOnPreferenceChangeListener(this);
 
-        if (!isMoreHyperOSVersion(3f)) {
-            int mediaAlbumModeValue = Integer.parseInt(getSharedPreferences().getString("prefs_key_system_ui_control_center_media_control_media_album_mode", "0"));
-            mOptAlbum.setVisible(mediaAlbumModeValue != 2);
+        int mediaAlbumModeValue = Integer.parseInt(getSharedPreferences().getString("prefs_key_system_ui_control_center_media_control_media_album_mode", "0"));
+        mOptAlbum.setVisible(mediaAlbumModeValue != 2);
 
-            mAlbumMode.setOnPreferenceChangeListener(this);
-        } else {
-            setFuncHint(mOptAlbum, 2);
-        }
+        mAlbumMode.setOnPreferenceChangeListener(this);
     }
 
     @Override
@@ -106,9 +89,7 @@ public class MediaCardSettings extends DashboardFragment implements Preference.O
         if (preference == mMediaBackgroundMode) {
             setMediaBackgroundMode(Integer.parseInt((String) o));
         } else if (preference == mAlbumMode) {
-            if (!isMoreHyperOSVersion(3f)) {
-                mOptAlbum.setVisible(Integer.parseInt((String) o) != 2);
-            }
+            mOptAlbum.setVisible(Integer.parseInt((String) o) != 2);
         } else if (preference == mProgressMode) {
             setCanBeVisibleProgressMode(Integer.parseInt((String) o));
         }

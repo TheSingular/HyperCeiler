@@ -68,16 +68,6 @@
 
         <SwitchPreference
             android:dependency="prefs_key_system_framework_freeform_jump"
-            android:key="prefs_key_system_framework_freeform_open_notification"
-            android:title="@string/notification_volume" />
-
-        <SwitchPreference
-            android:dependency="prefs_key_system_framework_freeform_jump"
-            android:key="prefs_key_system_framework_freeform_open_notification_fw"
-            android:title="@string/freeform_notification" />
-
-        <SwitchPreference
-            android:dependency="prefs_key_system_framework_freeform_jump"
             android:key="prefs_key_system_framework_freeform_content_extension"
             android:summary="@string/system_framework_freeform_content_extension_desc"
             android:title="@string/content_extension" />

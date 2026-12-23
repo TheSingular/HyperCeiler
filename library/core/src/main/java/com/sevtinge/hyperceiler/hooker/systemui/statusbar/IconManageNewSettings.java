@@ -18,7 +18,6 @@
  */
 package com.sevtinge.hyperceiler.hooker.systemui.statusbar;
 
-import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreHyperOSVersion;
 import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreSmallVersion;
 import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isSupportTelephony;
 import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isSupportWifi;
@@ -89,13 +88,7 @@ public class IconManageNewSettings extends DashboardFragment {
 
         mAlarmClockIconN.setVisible(Integer.parseInt(getSharedPreferences().getString("prefs_key_system_ui_status_bar_icon_alarm_clock", "0")) == 3);
 
-        if (isMoreHyperOSVersion(3f)) {
-            setPreVisible(mSmallHD, false);
-            setPreVisible(mBigHD, false);
-            setPreVisible(mNewHD, false);
-            setPreVisible(mHideRoaming, false);
-            setPreVisible(mIconMobileNetwork, false);
-        } else if (isMoreSmallVersion(200, 2f)) {
+        if (isMoreSmallVersion(200, 2f)) {
             setFuncHint(mSmallHD, 1);
             setFuncHint(mBigHD, 1);
             setFuncHint(mNewHD, 1);

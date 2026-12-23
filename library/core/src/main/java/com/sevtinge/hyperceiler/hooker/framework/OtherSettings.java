@@ -18,7 +18,6 @@
  */
 package com.sevtinge.hyperceiler.hooker.framework;
 
-import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreAndroidVersion;
 import static com.sevtinge.hyperceiler.sub.SubPickerActivity.APP_OPEN_MODE;
 import static com.sevtinge.hyperceiler.sub.SubPickerActivity.LAUNCHER_MODE;
 import static com.sevtinge.hyperceiler.sub.SubPickerActivity.PROCESS_TEXT_MODE;
@@ -75,14 +74,10 @@ public class OtherSettings extends DashboardFragment implements Preference.OnPre
         mLockAppScreen = findPreference("prefs_key_system_framework_guided_access_screen_int");
         mLockAppStatus = findPreference("prefs_key_system_framework_guided_access_status");
 
-        if (isMoreAndroidVersion(36)) {
-            setFuncHint(mLockApp, 2);
-        } else {
-            mLockApp.setOnPreferenceChangeListener(this);
-            mLockAppSc.setOnPreferenceChangeListener(this);
-            mLockAppScreen.setOnPreferenceChangeListener(this);
-            mLockAppStatus.setOnPreferenceChangeListener(this);
-        }
+        mLockApp.setOnPreferenceChangeListener(this);
+        mLockAppSc.setOnPreferenceChangeListener(this);
+        mLockAppScreen.setOnPreferenceChangeListener(this);
+        mLockAppStatus.setOnPreferenceChangeListener(this);
 
         mAutoStart.setOnPreferenceClickListener(preference -> {
             Intent intent = new Intent(getActivity(), SubPickerActivity.class);

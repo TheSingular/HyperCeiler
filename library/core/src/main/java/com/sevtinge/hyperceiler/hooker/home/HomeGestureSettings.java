@@ -19,7 +19,6 @@
 package com.sevtinge.hyperceiler.hooker.home;
 
 import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.Miui.isPad;
-import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreHyperOSVersion;
 
 import androidx.preference.PreferenceCategory;
 import androidx.preference.SwitchPreference;
@@ -31,7 +30,6 @@ import fan.preference.SeekBarPreferenceCompat;
 
 public class HomeGestureSettings extends DashboardFragment {
 
-    SwitchPreference mQuickBack;
     SwitchPreference mGestureEnable;
     SwitchPreference mDisableAllGesture;
     SeekBarPreferenceCompat mHighBackArea;
@@ -46,13 +44,11 @@ public class HomeGestureSettings extends DashboardFragment {
     @Override
     public void initPrefs() {
         mGestureEnable = findPreference("prefs_key_home_gesture_enable");
-        mQuickBack = findPreference("prefs_key_home_navigation_quick_back");
         mDisableAllGesture = findPreference("prefs_key_home_navigation_disable_full_screen_back_gesture");
         mHighBackArea = findPreference("prefs_key_home_navigation_back_area_height");
         mWideBackArea = findPreference("prefs_key_home_navigation_back_area_width");
         mGestureActions = findPreference("prefs_key_home_gesture_actions");
 
-        boolean mSwitch = getSharedPreferences().getBoolean(mDisableAllGesture.getKey(), false);
         boolean gesturesEnabled = getSharedPreferences().getBoolean(mGestureEnable.getKey(), false);
 
         if (mGestureActions != null) {
@@ -61,10 +57,6 @@ public class HomeGestureSettings extends DashboardFragment {
 
         if (isPad()) {
             setFuncHint(mDisableAllGesture, 1);
-        } else if (isMoreHyperOSVersion(3f)) {
-            mQuickBack.setVisible(false);
-            mHighBackArea.setEnabled(mSwitch);
-            mWideBackArea.setEnabled(mSwitch);
         }
 
         mDisableAllGesture.setOnPreferenceChangeListener(

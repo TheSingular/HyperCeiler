@@ -18,7 +18,6 @@
  */
 package com.sevtinge.hyperceiler.libhook.utils.hookapi
 
-import com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreAndroidVersion
 import io.github.lingqiqi5211.ezhooktool.core.callMethod
 import io.github.lingqiqi5211.ezhooktool.core.callStaticMethod
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getFirstFieldByExactType
@@ -36,16 +35,8 @@ object StateFlowHelper {
         com.sevtinge.hyperceiler.libhook.base.BaseHook.findClass("kotlinx.coroutines.flow.ReadonlyStateFlow")
     }
 
-    private val MUTABLE_STATE_FLOW by lazy {
-        com.sevtinge.hyperceiler.libhook.base.BaseHook.findClass("kotlinx.coroutines.flow.MutableStateFlow")
-    }
-
     private val READONLY_STATE_FLOW_CONSTRUCTOR by lazy {
-        if (isMoreAndroidVersion(36)) {
-            READONLY_STATE_FLOW.getConstructor(MUTABLE_STATE_FLOW)
-        } else {
-            READONLY_STATE_FLOW.getConstructor(STATE_FLOW)
-        }
+        READONLY_STATE_FLOW.getConstructor(STATE_FLOW)
     }
 
     @JvmStatic
@@ -63,13 +54,7 @@ object StateFlowHelper {
         stateFlow ?: return
 
         when (stateFlow::class.java.simpleName) {
-            "ReadonlyStateFlow" -> {
-                if (isMoreAndroidVersion(36)) {
-                    stateFlow.getFirstFieldByExactType(MUTABLE_STATE_FLOW)
-                } else {
-                    stateFlow.getFirstFieldByExactType(STATE_FLOW)
-                }
-            }
+            "ReadonlyStateFlow" -> stateFlow.getFirstFieldByExactType(STATE_FLOW)
             "StateFlowImpl" -> stateFlow
             else -> null
         }?.callMethod("setValue", value)

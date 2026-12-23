@@ -23,7 +23,6 @@ import android.service.notification.StatusBarNotification
 import android.text.SpannableStringBuilder
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
-import com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreHyperOSVersion
 import io.github.lingqiqi5211.ezhooktool.core.findMethod
 import io.github.lingqiqi5211.ezhooktool.core.loadClass
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createHook
@@ -195,11 +194,8 @@ object CustomBarrageLength : BaseHook() {
             for (handle in handles) {
                 try { handle.unhook() } catch (rollback: RuntimeException) { error.addSuppressed(rollback) }
             }
-            if (!isMoreHyperOSVersion(4f)) {
-                initLegacy()
-                return
-            }
-            throw IllegalStateException("Barrage local consumer shape or registration unavailable", error)
+            initLegacy()
+            return
         }
     }
 

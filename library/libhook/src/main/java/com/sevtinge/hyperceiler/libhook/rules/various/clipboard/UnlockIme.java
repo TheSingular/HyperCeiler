@@ -18,7 +18,6 @@
 */
 package com.sevtinge.hyperceiler.libhook.rules.various.clipboard;
 
-import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreAndroidVersion;
 import static com.sevtinge.hyperceiler.libhook.utils.api.PropUtils.getProp;
 
 import android.os.Build;
@@ -235,7 +234,6 @@ public class UnlockIme extends BaseHook {
      * @param className 声明或继承方法的类的名称
      */
     private void hookDeleteNotSupportIme(String className, ClassLoader classLoader) {
-        if (isMoreAndroidVersion(36)) return;
         try {
             Class<?> clazz = findClassIfExists(className, classLoader);
             if (clazz == null) {

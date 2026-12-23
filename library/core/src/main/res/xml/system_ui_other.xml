@@ -180,12 +180,4 @@
 
     </PreferenceCategory>
 
-    <PreferenceCategory app:isPreferenceVisible="false">
-        <SwitchPreference
-            android:defaultValue="false"
-            android:key="prefs_key_system_ui_qs_label"
-            android:title="@string/system_ui_qs_label" />
-
-    </PreferenceCategory>
-
 </PreferenceScreen>

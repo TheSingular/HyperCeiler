@@ -33,7 +33,6 @@ import androidx.core.graphics.drawable.toDrawable
 import com.sevtinge.hyperceiler.common.log.XposedLog
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
-import com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreAndroidVersion
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.getValueByField
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.controlcenter.MediaControlBgFactory.conColorScheme2
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.controlcenter.MediaControlBgFactory.conColorScheme3
@@ -47,7 +46,6 @@ import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.controlcenter.Med
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.controlcenter.MediaControlBgFactory.getScaledBackground
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.controlcenter.MediaControlBgFactory.getWallpaperColor
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.controlcenter.PublicClass.miuiMediaControlPanel
-import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.controlcenter.PublicClass.miuiMediaViewControllerImpl
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.controlcenter.PublicClass.playerTwoCircleView
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.controlcenter.drawable.MediaControlBgDrawable
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.controlcenter.mediabackground.BgProcessor
@@ -59,7 +57,6 @@ import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.controlcenter.med
 import io.github.lingqiqi5211.ezhooktool.core.java.Constructors
 import io.github.lingqiqi5211.ezhooktool.core.java.Methods
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createAfterHook
-import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createBeforeHook
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createHook
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createReplaceHook
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getBooleanField
@@ -96,10 +93,6 @@ object CustomBackground : BaseHook() {
     private var lastWidth = 0
     private var lastHeight = 0
 
-    private val isAndroidB by lazy {
-        isMoreAndroidVersion(36)
-    }
-
     override fun init() {
         processor = when (backgroundStyle) {
             1 -> CoverArtProcessor()
@@ -109,108 +102,60 @@ object CustomBackground : BaseHook() {
             else -> return
         }
 
-        if (!isAndroidB) {
-            findClassIfExists("com.android.systemui.media.controls.ui.controller.MediaViewController")!!
-                .replaceNoArgMethodWithNull("resetLayoutResource")
+        findClassIfExists("com.android.systemui.media.controls.ui.controller.MediaViewController")!!
+            .replaceNoArgMethodWithNull("resetLayoutResource")
 
-            playerTwoCircleView?.apply {
-                Constructors.find(this).filterByParamCount(4).first().createAfterHook { param ->
-                    param.thisObject.getObjectFieldOrNullAs<Paint>("mPaint1")?.alpha = 0
-                    param.thisObject.getObjectFieldOrNullAs<Paint>("mPaint2")?.alpha = 0
-                    param.thisObject.setObjectField("mRadius", 0.0f)
+        playerTwoCircleView?.apply {
+            Constructors.find(this).filterByParamCount(4).first().createAfterHook { param ->
+                param.thisObject.getObjectFieldOrNullAs<Paint>("mPaint1")?.alpha = 0
+                param.thisObject.getObjectFieldOrNullAs<Paint>("mPaint2")?.alpha = 0
+                param.thisObject.setObjectField("mRadius", 0.0f)
 
+            }
+
+            Methods.find(this).findOnlyClass().filterByName("setBackground")
+                .first()
+                .createHook {
+                    returnConstant(null)
                 }
 
-                Methods.find(this).findOnlyClass().filterByName("setBackground")
-                    .first()
-                    .createHook {
-                        returnConstant(null)
-                    }
+            Methods.find(this).findOnlyClass().filterByName("setPaintColor")
+                .first()
+                .createHook {
+                    returnConstant(null)
+                }
+        }
 
-                Methods.find(this).findOnlyClass().filterByName("setPaintColor")
-                    .first()
-                    .createHook {
-                        returnConstant(null)
-                    }
-            }
+        miuiMediaControlPanel!!.apply {
+            Methods.find(this).findOnlyClass().filterByName("onDestroy")
+                .first()
+                .createAfterHook {
+                    finiMediaViewHolder()
+                }
 
-            miuiMediaControlPanel!!.apply {
-                // com.android.systemui.media.controls.ui.MediaControlPanel
-                /*Methods.find(superclass!!).findOnlyClass().filterByName("attachPlayer")
-                    .first()
-                    .createAfterHook { param ->
-                        val mMediaViewHolder =
-                            param.thisObject.getObjectField("mMediaViewHolder")
-                                ?: return@createAfterHook
+            replaceNoArgMethodWithNull("setPlayerBg")
 
-                        initMediaViewHolder(mMediaViewHolder)
-                    }*/
+            replaceNoArgMethodWithNull("setForegroundColors")
 
+            Methods.find(this).findOnlyClass().filterByName("bindPlayer")
+                .first()
+                .createAfterHook { param ->
+                    val context = param.thisObject.getObjectFieldOrNullAs<Context>("mContext")
+                        ?: return@createAfterHook
+                    val mediaData = param.args[0] ?: return@createAfterHook
+                    val artwork = mediaData.getObjectFieldOrNullAs<Icon>("artwork")
+                    val packageName = mediaData.getObjectFieldOrNullAs<String>("packageName")
+                        ?: return@createAfterHook
+                    val isArtWorkUpdate =
+                        param.thisObject.getBooleanField("mIsArtworkUpdate")
+                            || mCurrentPkgName != packageName
+                    val mMediaViewHolder =
+                        getValueByField(param.thisObject, "mMediaViewHolder") ?: return@createAfterHook
+                    val holder = initMediaViewHolder(mMediaViewHolder) ?: return@createAfterHook
 
-                // Android 16 在其 com.android.systemui.media.controls.ui.controller.MediaControlPanel 类可见
-                // Android 15 在其超类中抽象了此方法，并在继承中重写了此方法
-                Methods.find(this).findOnlyClass().filterByName("onDestroy")
-                    .first()
-                    .createAfterHook {
-                        finiMediaViewHolder()
-                    }
+                    updateBackground(context, isArtWorkUpdate, artwork, packageName, holder)
+                }
 
-                replaceNoArgMethodWithNull("setPlayerBg")
-
-                replaceNoArgMethodWithNull("setForegroundColors")
-
-                Methods.find(this).findOnlyClass().filterByName("bindPlayer")
-                    .first()
-                    .createAfterHook { param ->
-                        val context = param.thisObject.getObjectFieldOrNullAs<Context>("mContext")
-                            ?: return@createAfterHook
-                        val mediaData = param.args[0] ?: return@createAfterHook
-                        val artwork = mediaData.getObjectFieldOrNullAs<Icon>("artwork")
-                        val packageName = mediaData.getObjectFieldOrNullAs<String>("packageName")
-                            ?: return@createAfterHook
-                        val isArtWorkUpdate =
-                            param.thisObject.getBooleanField("mIsArtworkUpdate")
-                                || mCurrentPkgName != packageName
-                        val mMediaViewHolder =
-                            getValueByField(param.thisObject, "mMediaViewHolder") ?: return@createAfterHook
-                        val holder = initMediaViewHolder(mMediaViewHolder) ?: return@createAfterHook
-
-                        updateBackground(context, isArtWorkUpdate, artwork, packageName, holder)
-                    }
-
-            }
-        } else {
-            miuiMediaViewControllerImpl?.apply {
-                replaceNoArgMethodWithNull("updateMediaBackground")
-
-                Methods.find(this).findOnlyClass().filterByName("detach")
-                    .first()
-                    .createBeforeHook {
-                        finiMediaViewHolder()
-                    }
-
-                replaceNoArgMethodWithNull("updateForegroundColors")
-
-                Methods.find(this).findOnlyClass().filterByName("bindMediaData")
-                    .first()
-                    .createAfterHook { param ->
-                        val context = param.thisObject.getObjectFieldOrNullAs<Context>("context")
-                            ?: return@createAfterHook
-                        val mediaData = param.args[0] ?: return@createAfterHook
-                        val artwork = mediaData.getObjectFieldOrNullAs<Icon>("artwork")
-                        val packageName = mediaData.getObjectFieldOrNullAs<String>("packageName")
-                            ?: return@createAfterHook
-                        val isArtWorkUpdate =
-                            param.thisObject.getBooleanField("isArtWorkUpdate")
-                                || mCurrentPkgName != packageName
-                        val mMediaViewHolder = getValueByField(param.thisObject, "holder")
-                            ?: return@createAfterHook
-                        val holder = initMediaViewHolder(mMediaViewHolder) ?: return@createAfterHook
-
-                        updateBackground(context, isArtWorkUpdate, artwork, packageName, holder)
-                    }
-
-            }
         }
 
     }

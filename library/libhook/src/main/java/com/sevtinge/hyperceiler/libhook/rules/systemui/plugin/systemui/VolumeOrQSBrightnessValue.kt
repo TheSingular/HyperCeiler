@@ -32,8 +32,6 @@ import android.widget.TextView
 import androidx.core.util.TypedValueCompat.dpToPx
 import com.sevtinge.hyperceiler.common.log.XposedLog
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge
-import com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreAndroidVersion
-import com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreHyperOSVersion
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.blur.MiBlurUtilsKt.chooseBackgroundBlurContainer
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.systemui.mSupportSV
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getStaticBooleanField
@@ -235,18 +233,6 @@ object VolumeOrQSBrightnessValue {
 
             util.setVisOrGone(mSuperVolumeBg, !mExpanded) // 侧边音量条进度值 UI 显示
             util.setVisOrGone(superVolume, mExpanded) // All 场景二级音量条进度值 UI 显示
-
-            /*if (isMoreHyperOSVersion(3f)) {
-                // 为 All 二级进度值适配高级材质
-                val mContext = thisObj.getObjectField("mContext") as Context
-
-                superVolume.setTextColor(Color.WHITE)
-                val cacheKey = "$PLUGIN:miui_volume_icon_blend_colors_cc"
-                val colorArray = colorArrayCache.getOrPut(cacheKey) {
-                    mContext.resources.getIntArrayBy("miui_volume_icon_blend_colors_cc", PLUGIN)
-                }
-                util.setMiViewBlurAndBlendColor(superVolume, mExpanded, mContext, 3, colorArray, false)
-            }*/
         }
 
         // All 场景二级音量条百分比进度值计算显示
@@ -285,41 +271,39 @@ object VolumeOrQSBrightnessValue {
         }
 
         // 为 All 二级进度值适配高级材质
-        if (!isMoreHyperOSVersion(3f)) {
-            volumePanelViewController.findMethod { name("updateColumnSliderBlendColor") }.createAfterHook { param ->
-                val thisObj = param.thisObject
-                val volumeColumn = param.args[0] ?: return@createAfterHook
-                val mContext = thisObj.getObjectField("mContext") as Context
-                val mExpanded = thisObj.getObjectField("mExpanded") as Boolean
-                val mNeedShowDialog = thisObj.getObjectField("mNeedShowDialog") as Boolean
-                val colorArrayName = if (!mExpanded) {
-                    "miui_expanded_button_and_seekbar_icon_blend_colors_collapsed"
-                } else if (mNeedShowDialog) {
-                    "miui_seekbar_icon_blend_colors_expanded"
-                } else {
-                    "miui_seekbar_icon_blend_colors_expanded_cc"
-                }
-
-                val superVolume = try {
-                    val cached = superVolumeCache[volumeColumn]
-                    if (cached != null && cached.isAttachedToWindow) cached
-                    else {
-                        val found = volumeColumn.getObjectFieldOrNullAs<TextView>("superVolume")
-                        if (found != null) superVolumeCache[volumeColumn] = found
-                        found
-                    }
-                } catch (e: Throwable) {
-                    XposedLog.e("VolumeOrQSBrightnessValue", "get superVolume in blend color failed: ${e.message}")
-                    null
-                } ?: return@createAfterHook
-
-                superVolume.setTextColor(Color.WHITE)
-                val cacheKey = "$PLUGIN:$colorArrayName"
-                val colorArray = colorArrayCache.getOrPut(cacheKey) {
-                    mContext.resources.getIntArrayBy(colorArrayName, PLUGIN)
-                }
-                util.setMiViewBlurAndBlendColor(superVolume, mExpanded, mContext, 3, colorArray, false)
+        volumePanelViewController.findMethod { name("updateColumnSliderBlendColor") }.createAfterHook { param ->
+            val thisObj = param.thisObject
+            val volumeColumn = param.args[0] ?: return@createAfterHook
+            val mContext = thisObj.getObjectField("mContext") as Context
+            val mExpanded = thisObj.getObjectField("mExpanded") as Boolean
+            val mNeedShowDialog = thisObj.getObjectField("mNeedShowDialog") as Boolean
+            val colorArrayName = if (!mExpanded) {
+                "miui_expanded_button_and_seekbar_icon_blend_colors_collapsed"
+            } else if (mNeedShowDialog) {
+                "miui_seekbar_icon_blend_colors_expanded"
+            } else {
+                "miui_seekbar_icon_blend_colors_expanded_cc"
             }
+
+            val superVolume = try {
+                val cached = superVolumeCache[volumeColumn]
+                if (cached != null && cached.isAttachedToWindow) cached
+                else {
+                    val found = volumeColumn.getObjectFieldOrNullAs<TextView>("superVolume")
+                    if (found != null) superVolumeCache[volumeColumn] = found
+                    found
+                }
+            } catch (e: Throwable) {
+                XposedLog.e("VolumeOrQSBrightnessValue", "get superVolume in blend color failed: ${e.message}")
+                null
+            } ?: return@createAfterHook
+
+            superVolume.setTextColor(Color.WHITE)
+            val cacheKey = "$PLUGIN:$colorArrayName"
+            val colorArray = colorArrayCache.getOrPut(cacheKey) {
+                mContext.resources.getIntArrayBy(colorArrayName, PLUGIN)
+            }
+            util.setMiViewBlurAndBlendColor(superVolume, mExpanded, mContext, 3, colorArray, false)
         }
 
         // 有超大音量功能的拦截隐藏
@@ -334,11 +318,7 @@ object VolumeOrQSBrightnessValue {
         miBlurCompat: MiBlurCompat
     ) {
         val brightnessSliderController = loadClass("miui.systemui.controlcenter.panel.main.brightness.BrightnessSliderController", classLoader)
-        val brightnessPanelSliderController = if (isMoreHyperOSVersion(3f)) {
-            loadClass("miui.systemui.controlcenter.panel.secondary.brightness.BrightnessPanelSliderDelegate", classLoader)
-        } else {
-            loadClass("miui.systemui.controlcenter.panel.main.brightness.BrightnessPanelSliderController", classLoader)
-        }
+        val brightnessPanelSliderController = loadClass("miui.systemui.controlcenter.panel.main.brightness.BrightnessPanelSliderController", classLoader)
 
         // 控制中心一级亮度条计算
         brightnessSliderController.findMethod { name("updateIconProgress") }.createAfterHook { param ->
@@ -385,19 +365,11 @@ object VolumeOrQSBrightnessValue {
             topValue.setTextColor(Color.WHITE)
             miBlurCompat.setMiViewBlurModeCompat(topValue, 3)
 
-            if (isMoreHyperOSVersion(3f)) {
-                val cacheKey = "$PLUGIN:miui_volume_icon_blend_colors_cc"
-                val colorArray: IntArray = colorArrayCache.getOrPut(cacheKey) {
-                    context.resources.getIntArrayBy("miui_volume_icon_blend_colors_cc", PLUGIN)
-                }
-                miBlurCompat.setMiBackgroundBlendColors(topValue, colorArray, 1f)
-            } else {
-                val cacheKey = "$PLUGIN:toggle_slider_icon_blend_colors"
-                val colorArray: IntArray = colorArrayCache.getOrPut(cacheKey) {
-                    context.resources.getIntArrayBy("toggle_slider_icon_blend_colors", PLUGIN)
-                }
-                miBlurCompat.setMiBackgroundBlendColors(topValue, colorArray, 1f)
+            val cacheKey = "$PLUGIN:toggle_slider_icon_blend_colors"
+            val colorArray: IntArray = colorArrayCache.getOrPut(cacheKey) {
+                context.resources.getIntArrayBy("toggle_slider_icon_blend_colors", PLUGIN)
             }
+            miBlurCompat.setMiBackgroundBlendColors(topValue, colorArray, 1f)
         }
 
         // 设置展开的大小
@@ -414,11 +386,7 @@ object VolumeOrQSBrightnessValue {
             normalizeTopTextViewLayout(topValue, 13f)
         }
 
-        val brightnessPanelAnimator = if (isMoreHyperOSVersion(3f)) {
-            loadClass("miui.systemui.controlcenter.panel.secondary.brightness.BrightnessPanelAnimator", classLoader)
-        } else {
-            loadClass("miui.systemui.controlcenter.panel.main.brightness.BrightnessPanelAnimator", classLoader)
-        }
+        val brightnessPanelAnimator = loadClass("miui.systemui.controlcenter.panel.main.brightness.BrightnessPanelAnimator", classLoader)
 
         // 修复过渡动画错位，并增加大小过渡动画
         brightnessPanelAnimator.findMethod { name("frameCallback") }.createAfterHook { param ->
@@ -442,33 +410,31 @@ object VolumeOrQSBrightnessValue {
             topValue.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f + 2f * sizeBgX)
         }
 
-        if (!isMoreAndroidVersion(36) || !isMoreHyperOSVersion(3f)) {
-            // 修复展开动画错位之一
-            Constructors.find(brightnessPanelSliderController).toList().createAfterHooks { param ->
-                val brightnessPanel = param.args.getOrNull(0) as? FrameLayout ?: return@createAfterHooks
-                val topText = brightnessPanel.findViewByIdName("top_text") as? TextView ?: return@createAfterHooks
+        // 修复展开动画错位之一
+        Constructors.find(brightnessPanelSliderController).toList().createAfterHooks { param ->
+            val brightnessPanel = param.args.getOrNull(0) as? FrameLayout ?: return@createAfterHooks
+            val topText = brightnessPanel.findViewByIdName("top_text") as? TextView ?: return@createAfterHooks
+            topText.textAlignment = TextView.TEXT_ALIGNMENT_CENTER
+            val mLayoutParams = (topText.layoutParams as ViewGroup.LayoutParams).apply {
+                width = dpToPx(50f, topText.resources.displayMetrics).toInt()
+            }
+            topText.layoutParams = mLayoutParams
+        }
+
+        // 貌似用不到的修复展开动画错位的方法之一
+        brightnessSliderController.findMethod {
+            name("createViewHolder")
+            parameterTypes(ViewGroup::class.java, Int::class.javaPrimitiveType!!)
+        }.createAfterHook { param ->
+            val viewHolder = param.result
+            if (viewHolder != null) {
+                val root = viewHolder.getObjectFieldAs<ViewGroup>("itemView")
+                val topText = root.findViewByIdName("top_text") as TextView
                 topText.textAlignment = TextView.TEXT_ALIGNMENT_CENTER
                 val mLayoutParams = (topText.layoutParams as ViewGroup.LayoutParams).apply {
-                    width = dpToPx(50f, topText.resources.displayMetrics).toInt()
+                    width = dpToPx(50f, root.resources.displayMetrics).toInt()
                 }
                 topText.layoutParams = mLayoutParams
-            }
-
-            // 貌似用不到的修复展开动画错位的方法之一
-            brightnessSliderController.findMethod {
-                name("createViewHolder")
-                parameterTypes(ViewGroup::class.java, Int::class.javaPrimitiveType!!)
-            }.createAfterHook { param ->
-                val viewHolder = param.result
-                if (viewHolder != null) {
-                    val root = viewHolder.getObjectFieldAs<ViewGroup>("itemView")
-                    val topText = root.findViewByIdName("top_text") as TextView
-                    topText.textAlignment = TextView.TEXT_ALIGNMENT_CENTER
-                    val mLayoutParams = (topText.layoutParams as ViewGroup.LayoutParams).apply {
-                        width = dpToPx(50f, root.resources.displayMetrics).toInt()
-                    }
-                    topText.layoutParams = mLayoutParams
-                }
             }
         }
     }
@@ -513,19 +479,11 @@ object VolumeOrQSBrightnessValue {
             )
             miBlurCompat.setMiViewBlurModeCompat(topValue, 3)
 
-            if (isMoreHyperOSVersion(3f)) {
-                val cacheKey = "$PLUGIN:miui_volume_icon_blend_colors_cc"
-                val colorArray: IntArray = colorArrayCache.getOrPut(cacheKey) {
-                    context.resources.getIntArrayBy("miui_volume_icon_blend_colors_cc", PLUGIN)
-                }
-                miBlurCompat.setMiBackgroundBlendColors(topValue, colorArray, 1f)
-            } else {
-                val cacheKey = "$PLUGIN:toggle_slider_icon_blend_colors"
-                val colorArray: IntArray = colorArrayCache.getOrPut(cacheKey) {
-                    context.resources.getIntArrayBy("toggle_slider_icon_blend_colors", PLUGIN)
-                }
-                miBlurCompat.setMiBackgroundBlendColors(topValue, colorArray, 1f)
+            val cacheKey = "$PLUGIN:toggle_slider_icon_blend_colors"
+            val colorArray: IntArray = colorArrayCache.getOrPut(cacheKey) {
+                context.resources.getIntArrayBy("toggle_slider_icon_blend_colors", PLUGIN)
             }
+            miBlurCompat.setMiBackgroundBlendColors(topValue, colorArray, 1f)
         }
     }
 

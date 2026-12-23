@@ -19,7 +19,6 @@
 package com.sevtinge.hyperceiler.hooker.home;
 
 import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.Miui.isPad;
-import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreHyperOSVersion;
 import static com.sevtinge.hyperceiler.sub.SubPickerActivity.INPUT_MODE;
 
 import android.content.Intent;
@@ -43,7 +42,6 @@ public class HomeTitleSettings extends DashboardFragment {
 
     @Override
     public int getPreferenceScreenResId() {
-        if (isMoreHyperOSVersion(3f)) return R.xml.home_title_new;
         return R.xml.home_title;
     }
 
@@ -80,15 +78,13 @@ public class HomeTitleSettings extends DashboardFragment {
             R.string.home_other
         );
 
-        if (!isMoreHyperOSVersion(3f)) {
-            args1.putString(":settings:fragment_args_key", "prefs_key_home_other_shortcut_background_blur");
-            mRecommend.addRecommendView(getString(R.string.home_other_shortcut_background_blur),
-                null,
-                HomeOtherSettings.class,
-                args1,
-                R.string.home_other
-            );
-        }
+        args1.putString(":settings:fragment_args_key", "prefs_key_home_other_shortcut_background_blur");
+        mRecommend.addRecommendView(getString(R.string.home_other_shortcut_background_blur),
+            null,
+            HomeOtherSettings.class,
+            args1,
+            R.string.home_other
+        );
 
     }
 }
