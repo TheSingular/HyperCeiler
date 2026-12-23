@@ -109,7 +109,6 @@ public class SecurityCenter extends BaseLoad {
         // 全局侧边栏（非 DexKit）
         initHook(new NewBoxBlur(), PrefsBridge.getBoolean("security_center_newbox_custom_enable"));
         initHook(SidebarLineCustom.INSTANCE, PrefsBridge.getBoolean("security_center_sidebar_line_color"));
-        initHook(new AddSideBarExpandReceiver(), PrefsBridge.getBoolean("security_center_hide_sidebar"));
 
         // ==================== DexKit 规则（集中入队，统一并行解析） ====================
         // 应用管理
@@ -162,6 +161,7 @@ public class SecurityCenter extends BaseLoad {
         initHook(UnlockGunService.INSTANCE, PrefsBridge.getBoolean("security_center_unlock_gun_service"));
         initHook(DisableRemoveScreenHoldOn.INSTANCE, PrefsBridge.getBoolean("security_center_disable_remove_screen_hold_on"));
         initHook(UnlockVideoSomeFunc.INSTANCE, isVideoFunc);
+        initHook(new AddSideBarExpandReceiver(), PrefsBridge.getBoolean("security_center_hide_sidebar"));
         initHook(new VideoDolbyOpen(), PrefsBridge.getBoolean("security_center_dolby_open"));
         initHook(new VBVideoMode(), PrefsBridge.getBoolean("security_center_unlock_new_vb"));
         initHook(new GamePerformanceWildMode(), PrefsBridge.getBoolean("security_center_game_performance_wild_mode"));

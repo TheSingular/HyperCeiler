@@ -19,22 +19,24 @@
 
 package com.sevtinge.hyperceiler.libhook.rules.securitycenter;
 
-import com.sevtinge.hyperceiler.libhook.base.BaseHook;
-import com.sevtinge.hyperceiler.libhook.utils.hookapi.dexkit.IDexKit;
+import android.os.AsyncTask;
 
-import org.luckypray.dexkit.DexKitBridge;
+import com.sevtinge.hyperceiler.common.log.XposedLog;
+import com.sevtinge.hyperceiler.libhook.base.BaseHook;
+
 import org.luckypray.dexkit.query.FindMethod;
 import org.luckypray.dexkit.query.matchers.ClassMatcher;
 import org.luckypray.dexkit.query.matchers.MethodMatcher;
-import org.luckypray.dexkit.result.MethodData;
-import org.luckypray.dexkit.result.base.BaseData;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
 import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
 public class BypassAdbInstallVerify extends BaseHook {
+    private static final String ACTIVITY_CLASS = "com.miui.permcenter.install.AdbInstallVerifyActivity";
+
     private Method mAdbInstallNetworkVerifyMethod;
     private Method mAdbInstallCallerMethod;
 
@@ -45,43 +47,63 @@ public class BypassAdbInstallVerify extends BaseHook {
 
     @Override
     protected boolean initDexKit() {
-        mAdbInstallNetworkVerifyMethod = requiredMember("AdbInstallNetworkVerify", new IDexKit() {
-            @Override
-            public BaseData dexkit(DexKitBridge bridge) throws ReflectiveOperationException {
-                MethodData methodData = bridge.findMethod(FindMethod.create()
-                        .matcher(MethodMatcher.create()
-                                .declaredClass(ClassMatcher.create()
-                                        .usingStrings("https://srv.sec.miui.com/data/adb"))
-                                .usingStrings("connectivity")
-                        )).singleOrNull();
-                return methodData;
+        mAdbInstallNetworkVerifyMethod = optionalMember("AdbInstallNetworkVerify", bridge ->
+            bridge.findMethod(FindMethod.create()
+                .matcher(MethodMatcher.create()
+                    .declaredClass(ClassMatcher.create().className(ACTIVITY_CLASS))
+                    .usingStrings("connectivity")
+                )).singleOrNull());
+
+        mAdbInstallCallerMethod = optionalMember("AdbInstallCaller", bridge ->
+            bridge.findMethod(FindMethod.create()
+                .matcher(MethodMatcher.create()
+                    .usingStrings("AdbInstallActivity", "start request for adb install!")
+                )).singleOrNull());
+
+        return mAdbInstallNetworkVerifyMethod != null && mAdbInstallCallerMethod != null;
+    }
+
+    private static Field findAsyncTaskField(Class<?> activityClass, Class<?> taskClass) {
+        Field fallback = null;
+        for (Class<?> cur = activityClass; cur != null && cur != Object.class; cur = cur.getSuperclass()) {
+            for (Field f : cur.getDeclaredFields()) {
+                if (f.getType() == taskClass) {
+                    f.setAccessible(true);
+                    return f;
+                }
+                if (fallback == null && AsyncTask.class.isAssignableFrom(f.getType())) {
+                    fallback = f;
+                }
             }
-        });
-        mAdbInstallCallerMethod = requiredMember("AdbInstallCaller", new IDexKit() {
-            @Override
-            public BaseData dexkit(DexKitBridge bridge) throws ReflectiveOperationException {
-                MethodData methodData = bridge.findMethod(FindMethod.create()
-                        .matcher(MethodMatcher.create()
-                                .usingStrings("AdbInstallActivity", "start request for adb install!")
-                        )).singleOrNull();
-                return methodData;
-            }
-        });
-        return true;
+        }
+        if (fallback != null) {
+            fallback.setAccessible(true);
+        }
+        return fallback;
     }
 
     @Override
     public void init() {
+        if (mAdbInstallNetworkVerifyMethod == null || mAdbInstallCallerMethod == null) {
+            return;
+        }
+        final Class<?> taskClass = mAdbInstallCallerMethod.getDeclaringClass();
+        final Field taskField = findAsyncTaskField(mAdbInstallNetworkVerifyMethod.getDeclaringClass(), taskClass);
+
         hookMethod(mAdbInstallNetworkVerifyMethod, new IMethodHook() {
             @Override
             public void before(HookParam param) {
                 Object instance = param.getThisObject();
-                Object adbInstallVerifyActivityInstance = newInstance(findClass("com.miui.permcenter.install.AdbInstallVerifyActivity$b", getClassLoader()), instance);
-                setObjectField(instance, "d", adbInstallVerifyActivityInstance);
-                Object threadPoolExecutor = getStaticObjectField(findClass("android.os.AsyncTask", getClassLoader()), "THREAD_POOL_EXECUTOR");
-                callMethod(adbInstallVerifyActivityInstance, "executeOnExecutor", threadPoolExecutor, new Void[]{});
+                Object taskInstance = newInstance(taskClass, instance);
+                if (taskField != null) {
+                    try {
+                        taskField.set(instance, taskInstance);
+                    } catch (Throwable t) {
+                        XposedLog.w(TAG, getPackageName(), "Failed to assign AdbInstallVerify AsyncTask field", t);
+                    }
+                }
+                callMethod(taskInstance, "executeOnExecutor", AsyncTask.THREAD_POOL_EXECUTOR, new Void[]{});
                 param.setResult(null);
-
             }
         });
         hookMethod(mAdbInstallCallerMethod, new IMethodHook() {

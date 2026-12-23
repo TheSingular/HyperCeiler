@@ -20,32 +20,59 @@ package com.sevtinge.hyperceiler.libhook.rules.securitycenter.beauty
 
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
-import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createHooks
+import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createHook
 import java.lang.reflect.Method
 
 object BeautyLightAuto : BaseHook() {
     override fun useDexKit() = true
 
+    private var beautyFaceMethod: Method? = null
+    private var beautyLightAutoMethod: Method? = null
+
+    private val enableBeautyFace by lazy {
+        PrefsBridge.getBoolean("security_center_beauty_face")
+    }
+    private val enableBeautyLightAuto by lazy {
+        PrefsBridge.getBoolean("security_center_beauty_light_auto")
+    }
+
     override fun initDexKit(): Boolean {
-        beautyAuto
+        if (enableBeautyFace) {
+            beautyFaceMethod = optionalMember("beautyFace") { bridge ->
+                bridge.findMethod {
+                    matcher {
+                        usingEqStrings("taoyao", "persist.vendor.vcb.ability")
+                        paramCount = 0
+                        returnType = "boolean"
+                    }
+                }.singleOrNull()
+            }
+        }
+        if (enableBeautyLightAuto) {
+            beautyLightAutoMethod = optionalMember("beautyLightAuto") { bridge ->
+                bridge.findMethod {
+                    matcher {
+                        usingEqStrings("taoyao")
+                        paramCount = 0
+                        returnType = "boolean"
+                        addCaller {
+                            usingStrings("getNeedSetBrightness isL9: ")
+                        }
+                    }
+                }.singleOrNull()
+            }
+        }
         return true
     }
 
-    private val beautyAuto by lazy<List<Method>> {
-        requiredMemberList("superWirelessCharge") {
-            it.findMethod {
-                matcher {
-                    usingEqStrings("taoyao")
-                    paramCount = 0
-                    returnType = "boolean"
-                }
+    override fun init() {
+        if (enableBeautyFace) {
+            beautyFaceMethod?.createHook {
+                returnConstant(true)
             }
         }
-    }
-
-    override fun init() {
-        if (PrefsBridge.getBoolean("security_center_beauty_face")) {
-            beautyAuto.createHooks {
+        if (enableBeautyLightAuto) {
+            beautyLightAutoMethod?.createHook {
                 returnConstant(true)
             }
         }

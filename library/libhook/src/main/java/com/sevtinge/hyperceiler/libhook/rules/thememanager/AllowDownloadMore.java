@@ -19,18 +19,15 @@
 
 package com.sevtinge.hyperceiler.libhook.rules.thememanager;
 
+import com.sevtinge.hyperceiler.common.log.XposedLog;
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
-import com.sevtinge.hyperceiler.libhook.utils.hookapi.dexkit.IDexKit;
 
-import org.luckypray.dexkit.DexKitBridge;
 import org.luckypray.dexkit.query.FindClass;
 import org.luckypray.dexkit.query.FindMethod;
 import org.luckypray.dexkit.query.matchers.ClassMatcher;
 import org.luckypray.dexkit.query.matchers.MethodMatcher;
-import org.luckypray.dexkit.result.ClassData;
 import org.luckypray.dexkit.result.MethodData;
 import org.luckypray.dexkit.result.MethodDataList;
-import org.luckypray.dexkit.result.base.BaseData;
 
 import java.lang.reflect.Method;
 
@@ -39,7 +36,6 @@ import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
 public class AllowDownloadMore extends BaseHook {
     private Class<?> mDownloadCounterClass;
-    private Method mDownloadListMethod;
     private Method mDownloadListSizeMethod;
 
     @Override
@@ -49,65 +45,49 @@ public class AllowDownloadMore extends BaseHook {
 
     @Override
     protected boolean initDexKit() {
-        mDownloadCounterClass = requiredMember("DownloadCounter", new IDexKit() {
-            @Override
-            public BaseData dexkit(DexKitBridge bridge) throws ReflectiveOperationException {
-                ClassData clazzData = bridge.findClass(FindClass.create()
-                        .matcher(ClassMatcher.create()
-                                .usingStrings("anonymous_use_resources")
-                        )).singleOrNull();
-                return clazzData;
-            }
-        });
-        mDownloadListMethod = requiredMember("DownloadList", new IDexKit() {
-            @Override
-            public BaseData dexkit(DexKitBridge bridge) throws ReflectiveOperationException {
-                MethodData methodData = bridge.findMethod(FindMethod.create()
-                        .matcher(MethodMatcher.create()
-                                .declaredClass(mDownloadCounterClass)
-                                .returnType(mDownloadCounterClass)
-                        )).singleOrNull();
-                return methodData;
-            }
-        });
-        mDownloadListSizeMethod = requiredMember("DownloadListSize", new IDexKit() {
-            @Override
-            public BaseData dexkit(DexKitBridge bridge) throws ReflectiveOperationException {
-                MethodData methodData1 = bridge.findMethod(FindMethod.create()
-                        .matcher(MethodMatcher.create()
-                                .declaredClass(mDownloadCounterClass)
-                                .returnType(int.class)
-                                .usingNumbers(0)
-                        )).singleOrNull();
-                MethodDataList methodData2 = bridge.findMethod(FindMethod.create()
-                        .matcher(MethodMatcher.create()
-                                .declaredClass(mDownloadCounterClass)
-                                .returnType(int.class)
-                        )
-                );
+        mDownloadCounterClass = optionalMember("DownloadCounter", bridge ->
+            bridge.findClass(FindClass.create()
+                .matcher(ClassMatcher.create()
+                    .usingStrings("anonymous_use_resources")
+                )).singleOrNull());
+
+        if (mDownloadCounterClass == null) {
+            return true;
+        }
+
+        mDownloadListSizeMethod = optionalMember("DownloadListSize", bridge -> {
+            MethodData methodData1 = bridge.findMethod(FindMethod.create()
+                .matcher(MethodMatcher.create()
+                    .declaredClass(mDownloadCounterClass)
+                    .returnType(int.class)
+                    .usingNumbers(0)
+                )).singleOrNull();
+            MethodDataList methodData2 = bridge.findMethod(FindMethod.create()
+                .matcher(MethodMatcher.create()
+                    .declaredClass(mDownloadCounterClass)
+                    .returnType(int.class)
+                ));
+            if (methodData1 != null) {
                 methodData2.remove(methodData1);
-                if (methodData2.size() == 1) {
-                    for (MethodData method : methodData2) {
-                        return method;
-                    }
-                }
-                return null;
             }
+            if (methodData2.size() == 1) {
+                return methodData2.get(0);
+            }
+            return null;
         });
         return true;
     }
 
     @Override
     public void init() {
-        hookMethod(mDownloadListMethod, new IMethodHook() {
+        if (mDownloadListSizeMethod == null) {
+            XposedLog.w(TAG, getPackageName(), "AllowDownloadMore: anonymous download limit absent in this ROM; skip");
+            return;
+        }
+        hookMethod(mDownloadListSizeMethod, new IMethodHook() {
             @Override
             public void after(HookParam param) {
-                hookMethod(mDownloadListSizeMethod, new IMethodHook() {
-                    @Override
-                    public void after(HookParam param) {
-                        param.setResult(1);
-                    }
-                });
+                param.setResult(1);
             }
         });
     }

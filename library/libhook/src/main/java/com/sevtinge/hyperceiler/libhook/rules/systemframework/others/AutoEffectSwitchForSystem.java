@@ -634,7 +634,8 @@ public class AutoEffectSwitchForSystem extends BaseHook {
 
         @Override
         public void onReceive(Context context, Intent intent) {
-            if (mDumpHandler == null) {
+            if (intent == null) return;
+            if (mDumpHandler == null && context != null) {
                 mDumpHandler = new DumpHandler(context.getMainLooper(), mHost.mEffectController);
             }
 

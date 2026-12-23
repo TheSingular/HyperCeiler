@@ -25,7 +25,6 @@ import android.os.Handler
 import android.provider.Settings
 import com.sevtinge.hyperceiler.common.log.XposedLog
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge
-import com.sevtinge.hyperceiler.common.utils.ShellUtils
 import com.sevtinge.hyperceiler.libhook.appbase.systemui.TileConfig
 import com.sevtinge.hyperceiler.libhook.appbase.systemui.TileContext
 import com.sevtinge.hyperceiler.libhook.appbase.systemui.TileState
@@ -64,6 +63,7 @@ object NewFlashLight : TileUtils() {
     private var isListening: Boolean = false
     private var isHook: Boolean = false
     private var brightnessObserver: ContentObserver? = null
+    private var cachedMaxBrightness: Int? = null
 
     override fun onCreateTileConfig(): TileConfig {
         return TileConfig.Builder()
@@ -76,10 +76,8 @@ object NewFlashLight : TileUtils() {
         // 读取配置
         mode = PrefsBridge.getStringAsInt("security_flash_light_switch", 0)
 
-        // 设置文件权限
-        setPermission(MTK)
-        setPermission(TORCH)
-        setPermission(OTHER)
+        // 探测当前设备存在的手电筒 sysfs 节点并检查可写状态
+        probeFlashlightNodes()
 
         // Hook 相关方法
         initBrightnessControllerHook()
@@ -350,21 +348,29 @@ object NewFlashLight : TileUtils() {
     }
 
     /**
-     * 读取最大亮度值
+     * 读取最大亮度值（仅高通 led:torch_0 存在时查询并缓存，避免在 MTK 设备每次滑动刷错误日志）
      */
     private fun getMaxBrightness(): Int {
+        cachedMaxBrightness?.let { return it }
+
+        if (!File(TORCH).exists()) {
+            cachedMaxBrightness = -1
+            return -1
+        }
         val file = File(MAX_BRIGHTNESS)
         if (!file.exists()) {
-            XposedLog.e(TAG, "Max brightness file not found: $MAX_BRIGHTNESS")
+            cachedMaxBrightness = -1
             return -1
         }
 
-        return try {
+        val resolved = try {
             file.readText().trim().toInt()
         } catch (e: Exception) {
-            XposedLog.e(TAG, "Failed to read max brightness", e)
+            XposedLog.w(TAG, "Failed to read max brightness", e)
             -1
         }
+        cachedMaxBrightness = resolved
+        return resolved
     }
 
     /**
@@ -420,28 +426,23 @@ object NewFlashLight : TileUtils() {
     }
 
     /**
-     * 设置文件权限
+     * 探测存在的手电筒控制节点并验证写权限（纯 Java，不调用非 root chmod）
      */
-    private fun setPermission(path: String) {
-        try {
-            val checkCommand = "test -e $path && echo exists || echo not_found"
-            val result = ShellUtils.execCommand(checkCommand, false).toString()
-
-            if (result.contains("not_found")) {
-                XposedLog.e(TAG, "Path does not exist: $path")
-                return
-            }
-
-            val chmodCommand = "chmod 777 $path"
-            val chmodResult = ShellUtils.execCommand(chmodCommand, false).toString()
-
-            if (chmodResult.isEmpty()) {
-                XposedLog.d(TAG, "Successfully set permissions for $path")
+    private fun probeFlashlightNodes() {
+        val candidates = arrayOf(MTK, TORCH, OTHER)
+        var foundAny = false
+        for (path in candidates) {
+            val file = File(path)
+            if (!file.exists()) continue
+            foundAny = true
+            if (file.canWrite()) {
+                XposedLog.d(TAG, "Flashlight sysfs node writable: $path")
             } else {
-                XposedLog.e(TAG, "Failed to set permissions for $path: $chmodResult")
+                XposedLog.w(TAG, "Flashlight sysfs node is not writable by SystemUI: $path")
             }
-        } catch (e: Exception) {
-            XposedLog.e(TAG, "Exception setting permissions for $path", e)
+        }
+        if (!foundAny) {
+            XposedLog.w(TAG, "No supported flashlight brightness sysfs node found")
         }
     }
 

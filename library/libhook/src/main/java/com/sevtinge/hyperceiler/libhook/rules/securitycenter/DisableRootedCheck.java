@@ -21,40 +21,41 @@ package com.sevtinge.hyperceiler.libhook.rules.securitycenter;
 
 import com.sevtinge.hyperceiler.common.log.XposedLog;
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
-import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
-import com.sevtinge.hyperceiler.libhook.utils.hookapi.dexkit.IDexKit;
-import com.sevtinge.hyperceiler.libhook.utils.hookapi.dexkit.IDexKitList;
 
-import org.luckypray.dexkit.DexKitBridge;
 import org.luckypray.dexkit.query.FindClass;
 import org.luckypray.dexkit.query.FindField;
 import org.luckypray.dexkit.query.FindMethod;
 import org.luckypray.dexkit.query.matchers.ClassMatcher;
 import org.luckypray.dexkit.query.matchers.FieldMatcher;
 import org.luckypray.dexkit.query.matchers.MethodMatcher;
-import org.luckypray.dexkit.result.BaseDataList;
-import org.luckypray.dexkit.result.ClassData;
-import org.luckypray.dexkit.result.FieldData;
-import org.luckypray.dexkit.result.MethodData;
 import org.luckypray.dexkit.result.MethodDataList;
-import org.luckypray.dexkit.result.base.BaseData;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.Collections;
 import java.util.List;
 
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
+import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
 public class DisableRootedCheck extends BaseHook {
+    private static final String[] EXCLUDED_CHECK_ROOT_PREFIXES = {
+        "com.xiaomi.onetrack.",
+        "com.yandex.",
+        "com.my.target.",
+        "io.appmetrica.",
+        "miuix."
+    };
+
     private Method mReturnEnvironmentMethod;
     private Class<?> mClientApiRequestClass;
     private Method mEnvironmentPutMethod;
     private Class<?> mRiskAppClass;
     private Field mRiskAppField;
     private Method mUnsetEnvironmentMethod;
-    private List<Method> mSetEnvironmentMethods;
-    private List<Method> mCheckRootMethods;
+    private List<Method> mSetEnvironmentMethods = Collections.emptyList();
+    private List<Method> mCheckRootMethods = Collections.emptyList();
 
     @Override
     protected boolean useDexKit() {
@@ -63,116 +64,114 @@ public class DisableRootedCheck extends BaseHook {
 
     @Override
     protected boolean initDexKit() {
-        mReturnEnvironmentMethod = requiredMember("ReturnEnvironment", new IDexKit() {
-            @Override
-            public BaseData dexkit(DexKitBridge bridge) throws ReflectiveOperationException {
-                MethodData methodData = bridge.findMethod(FindMethod.create()
-                    .matcher(MethodMatcher.create()
-                        .usingStrings("Invalid Task , reason:  [canceled, ")
-                    )).singleOrNull();
-                return methodData;
-            }
-        });
-        mClientApiRequestClass = requiredMember("ClientApiRequest", new IDexKit() {
-            @Override
-            public BaseData dexkit(DexKitBridge bridge) throws ReflectiveOperationException {
-                ClassData classData = bridge.findClass(FindClass.create()
+        mReturnEnvironmentMethod = optionalMember("ReturnEnvironment", bridge ->
+            bridge.findMethod(FindMethod.create()
+                .matcher(MethodMatcher.create()
+                    .usingStrings("Invalid Task , reason:  [canceled, ")
+                )).singleOrNull());
+
+        if (mReturnEnvironmentMethod != null) {
+            mClientApiRequestClass = optionalMember("ClientApiRequest", bridge ->
+                bridge.findClass(FindClass.create()
                     .matcher(ClassMatcher.create()
                         .usingStrings("ClientApiRequest")
-                    )).singleOrNull();
-                return classData;
-            }
-        });
-        mEnvironmentPutMethod = requiredMember("EnvironmentPut", new IDexKit() {
-            @Override
-            public BaseData dexkit(DexKitBridge bridge) throws ReflectiveOperationException {
-                MethodData methodData = bridge.findMethod(FindMethod.create()
-                    .matcher(MethodMatcher.create()
-                        .declaredClass(mClientApiRequestClass)
-                        .returnType(boolean.class)
-                    )).singleOrNull();
-                return methodData;
-            }
-        });
-        mRiskAppClass = requiredMember("RiskAppClass", new IDexKit() {
-            @Override
-            public BaseData dexkit(DexKitBridge bridge) throws ReflectiveOperationException {
-                ClassData classData = bridge.findClass(FindClass.create()
+                    )).singleOrNull());
+
+            mRiskAppClass = optionalMember("RiskAppClass", bridge ->
+                bridge.findClass(FindClass.create()
                     .matcher(ClassMatcher.create()
                         .usingStrings("RiskAppManager")
-                    )).singleOrNull();
-                return classData;
-            }
-        });
-        mRiskAppField = requiredMember("RiskApp", new IDexKit() {
-            @Override
-            public BaseData dexkit(DexKitBridge bridge) throws ReflectiveOperationException {
-                FieldData fieldData = bridge.findField(FindField.create()
-                    .matcher(FieldMatcher.create()
-                        .type(mRiskAppClass)
-                        .modifiers(Modifier.PRIVATE)
-                    )).singleOrNull();
-                return fieldData;
-            }
-        });
-        mUnsetEnvironmentMethod = requiredMember("UnsetEnvironment", new IDexKit() {
-            @Override
-            public BaseData dexkit(DexKitBridge bridge) throws ReflectiveOperationException {
-                MethodData methodData = bridge.findMethod(FindMethod.create()
-                    .matcher(MethodMatcher.create()
-                        .usingStrings("RiskAppManager")
-                    )).singleOrNull();
-                return methodData;
-            }
-        });
-        mSetEnvironmentMethods = requiredMemberList("SetEnvironment", new IDexKitList() {
-            @Override
-            public BaseDataList<MethodData> dexkit(DexKitBridge bridge) throws ReflectiveOperationException {
-                MethodDataList methodData = bridge.findMethod(FindMethod.create()
-                    .matcher(MethodMatcher.create()
-                        .returnType(void.class)
-                        .paramTypes(mClientApiRequestClass)
-                        .declaredClass(mRiskAppClass)
-                    )
-                );
-                return methodData;
-            }
-        });
-        mCheckRootMethods = requiredMemberList("CheckRoot", new IDexKitList() {
-            @Override
-            public BaseDataList<MethodData> dexkit(DexKitBridge bridge) throws ReflectiveOperationException {
-                MethodDataList methodData = bridge.findMethod(FindMethod.create()
+                    )).singleOrNull());
+
+            if (mClientApiRequestClass != null && mRiskAppClass != null) {
+                mEnvironmentPutMethod = optionalMember("EnvironmentPut", bridge ->
+                    bridge.findMethod(FindMethod.create()
                         .matcher(MethodMatcher.create()
-                                .usingStrings("/system/bin/")
-                                .returnType(boolean.class)
-                        )
-                );
-                return methodData;
+                            .declaredClass(mClientApiRequestClass)
+                            .returnType(boolean.class)
+                        )).singleOrNull());
+
+                mRiskAppField = optionalMember("RiskApp", bridge ->
+                    bridge.findField(FindField.create()
+                        .matcher(FieldMatcher.create()
+                            .type(mRiskAppClass)
+                            .modifiers(Modifier.PRIVATE)
+                        )).singleOrNull());
+
+                mUnsetEnvironmentMethod = optionalMember("UnsetEnvironment", bridge ->
+                    bridge.findMethod(FindMethod.create()
+                        .matcher(MethodMatcher.create()
+                            .usingStrings("RiskAppManager")
+                        )).singleOrNull());
+
+                mSetEnvironmentMethods = optionalMemberList("SetEnvironment", bridge ->
+                    bridge.findMethod(FindMethod.create()
+                        .matcher(MethodMatcher.create()
+                            .returnType(void.class)
+                            .paramTypes(mClientApiRequestClass)
+                            .declaredClass(mRiskAppClass)
+                        )));
             }
+        }
+
+        mCheckRootMethods = optionalMemberList("CheckRoot", bridge -> {
+            MethodDataList methods = bridge.findMethod(FindMethod.create()
+                .matcher(MethodMatcher.create()
+                    .usingStrings("/system/bin/")
+                    .returnType(boolean.class)
+                ));
+            methods.removeIf(methodData -> isExcludedSdkClass(methodData.getClassName()));
+            return methods;
         });
+
         return true;
+    }
+
+    private static boolean isExcludedSdkClass(String className) {
+        if (className == null) return false;
+        for (String prefix : EXCLUDED_CHECK_ROOT_PREFIXES) {
+            if (className.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
     public void init() {
-        hookMethod(mReturnEnvironmentMethod, new IMethodHook() {
-            @Override
-            public void before(HookParam param) {
-                Object obj = param.getArgs()[0];
-                if (mClientApiRequestClass.isInstance(obj)) {
-                    callMethod(obj, mEnvironmentPutMethod.getName());
-                    Object thisObj = param.getThisObject();
-                    Object cField = getObjectField(thisObj, mRiskAppField.getName());
-                    for (Method method : mSetEnvironmentMethods) {
-                        if (method != mUnsetEnvironmentMethod) {
-                            callMethod(cField, method.getName(), obj);
+        boolean hasEnvironmentHook = mReturnEnvironmentMethod != null
+            && mClientApiRequestClass != null
+            && mEnvironmentPutMethod != null
+            && mRiskAppField != null;
+
+        if (!hasEnvironmentHook && mCheckRootMethods.isEmpty()) {
+            XposedLog.w(TAG, getPackageName(), "DisableRootedCheck anchors not found in this ROM; skip");
+            return;
+        }
+
+        if (hasEnvironmentHook) {
+            hookMethod(mReturnEnvironmentMethod, new IMethodHook() {
+                @Override
+                public void before(HookParam param) {
+                    Object obj = param.getArgs()[0];
+                    if (mClientApiRequestClass.isInstance(obj)) {
+                        callMethod(obj, mEnvironmentPutMethod.getName());
+                        Object thisObj = param.getThisObject();
+                        Object cField = getObjectField(thisObj, mRiskAppField.getName());
+                        if (cField != null) {
+                            for (Method method : mSetEnvironmentMethods) {
+                                if (!method.equals(mUnsetEnvironmentMethod)) {
+                                    callMethod(cField, method.getName(), obj);
+                                }
+                            }
                         }
                     }
                 }
-            }
-        });
+            });
+        }
+
         for (Method method : mCheckRootMethods) {
-            // Method method = methodData.getMethodInstance(lpparam.classLoader);
+            if (isExcludedSdkClass(method.getDeclaringClass().getName())) continue;
             XposedLog.d(TAG, getPackageName(), "Current hooking method is " + method);
             hookMethod(method, new IMethodHook() {
                 @Override

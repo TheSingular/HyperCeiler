@@ -19,42 +19,48 @@
 
 package com.sevtinge.hyperceiler.libhook.rules.mediaeditor;
 
-import static com.sevtinge.hyperceiler.libhook.base.BaseHook.findAndHookConstructor;
-
+import com.sevtinge.hyperceiler.common.log.XposedLog;
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
-import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
-import java.util.ArrayList;
+import java.lang.reflect.Constructor;
 import java.util.Collections;
 import java.util.List;
 
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
+import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
 public class UnlockAigc extends BaseHook {
 
     @Override
     public void init() {
+        Class<?> cls = findClassIfExists("com.miui.mediaeditor.aigc.AISupportItem");
+        if (cls == null) return;
 
-        try {
-            findAndHookConstructor("com.miui.mediaeditor.aigc.AISupportItem", String.class, List.class, new IMethodHook() {
-                @Override
-                public void before(HookParam param) {
-                    List<String> mDevices = new ArrayList<>();
-                    mDevices.add("*");
-                    param.getArgs()[1] = mDevices;
-                }
-            });
-        } catch (Throwable e) {
-            // 2.1.3.2+
-            findAndHookConstructor("com.miui.mediaeditor.aigc.AISupportItem", String.class, List.class, List.class, new IMethodHook() {
-                @Override
-                public void before(HookParam param) {
-                    List<String> mDevices = new ArrayList<>();
-                    mDevices.add("*");
-                    param.getArgs()[1] = mDevices;
-                    param.getArgs()[2] = Collections.emptyList();
-                }
-            });
+        boolean hooked = false;
+        for (Constructor<?> ctor : cls.getDeclaredConstructors()) {
+            if (ctor.isSynthetic()) continue;
+            Class<?>[] params = ctor.getParameterTypes();
+            if (params.length >= 2
+                && params[0] == String.class
+                && List.class.isAssignableFrom(params[1])) {
+                final boolean hasUnsupportList = params.length >= 3 && List.class.isAssignableFrom(params[2]);
+                Object[] hookArgs = new Object[params.length + 1];
+                System.arraycopy(params, 0, hookArgs, 0, params.length);
+                hookArgs[params.length] = new IMethodHook() {
+                    @Override
+                    public void before(HookParam param) {
+                        param.getArgs()[1] = Collections.singletonList("*");
+                        if (hasUnsupportList) {
+                            param.getArgs()[2] = Collections.emptyList();
+                        }
+                    }
+                };
+                findAndHookConstructor(cls, hookArgs);
+                hooked = true;
+            }
+        }
+        if (!hooked) {
+            XposedLog.w(TAG, getPackageName(), "No matching AISupportItem constructor found");
         }
     }
 }

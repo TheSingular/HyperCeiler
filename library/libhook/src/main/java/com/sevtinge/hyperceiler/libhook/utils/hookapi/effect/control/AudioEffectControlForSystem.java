@@ -23,10 +23,7 @@ import static com.sevtinge.hyperceiler.libhook.base.BaseHook.callStaticMethod;
 import static com.sevtinge.hyperceiler.libhook.base.BaseHook.findAndHookMethod;
 import static com.sevtinge.hyperceiler.libhook.base.BaseHook.findClass;
 import static com.sevtinge.hyperceiler.libhook.base.BaseHook.findClassIfExists;
-import static com.sevtinge.hyperceiler.libhook.base.BaseHook.findMethodBestMatch;
-import static com.sevtinge.hyperceiler.libhook.base.BaseHook.hookMethod;
 import static com.sevtinge.hyperceiler.libhook.base.BaseHook.newInstance;
-import static com.sevtinge.hyperceiler.libhook.base.BaseHook.returnConstant;
 import static com.sevtinge.hyperceiler.libhook.rules.systemframework.others.AutoEffectSwitchForSystem.getEarPhoneStateFinal;
 import static com.sevtinge.hyperceiler.libhook.utils.hookapi.effect.EffectItem.DOLBY_PARAM_DAP_ON;
 import static com.sevtinge.hyperceiler.libhook.utils.hookapi.effect.EffectItem.DOLBY_SET_PARAM_ID;
@@ -84,6 +81,7 @@ public class AudioEffectControlForSystem extends BaseEffectControl implements IC
 
     // 锁，用于保护音效操作
     private final ReentrantLock mEffectLock = new ReentrantLock();
+    private volatile Method mNativeSetEnabledMethod;
 
     @Override
     public void init() {
@@ -252,27 +250,37 @@ public class AudioEffectControlForSystem extends BaseEffectControl implements IC
         }
     }
 
+    private Method resolveNativeSetEnabled(Class<?> clazz) throws NoSuchMethodException {
+        Method cached = mNativeSetEnabledMethod;
+        if (cached != null) return cached;
+        for (Class<?> cur = clazz; cur != null; cur = cur.getSuperclass()) {
+            try {
+                Method m = cur.getDeclaredMethod("native_setEnabled", boolean.class);
+                m.setAccessible(true);
+                mNativeSetEnabledMethod = m;
+                return m;
+            } catch (NoSuchMethodException ignored) {
+            }
+        }
+        throw new NoSuchMethodException("native_setEnabled(boolean) not found in " + clazz.getName());
+    }
+
     /**
-     * 设置音效启用状态（通过 Hook native 方法）
+     * 设置音效启用状态（绕过 AudioEffect.setEnabled 的自身 Hook，直接调用 native_setEnabled）
      */
     private void setEnableEffect(Object instance, boolean enable) {
         if (instance == null) return;
 
-        Class<?> superClass = instance.getClass().getSuperclass();
-        if (superClass == null) return;
-
         try {
             callMethod(instance, "checkState", "setEnabled()");
 
-            Method nativeMethod = findMethodBestMatch(instance.getClass(), "native_setEnabled");
-            Class<?> returnType = nativeMethod.getReturnType();
-            int returnValue = enable ? 1 : 0;
-
-            hookMethod(nativeMethod, returnConstant(
-                returnType == int.class || returnType == Integer.class ? returnValue : enable
-            ));
-        } catch (Exception e) {
-            XposedLog.e(TAG, "setEnableEffect failed", e);
+            Method nativeMethod = resolveNativeSetEnabled(instance.getClass());
+            Object ret = nativeMethod.invoke(instance, enable);
+            if (ret instanceof Integer && (Integer) ret != 0) {
+                XposedLog.w(TAG, "native_setEnabled(" + enable + ") returned status=" + ret);
+            }
+        } catch (Throwable t) {
+            XposedLog.e(TAG, "setEnableEffect failed", t);
         }
     }
 

@@ -28,8 +28,74 @@ import io.github.lingqiqi5211.ezhooktool.core.java.Constructors
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createHook
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createHooks
 import miui.drm.DrmManager
+import java.lang.reflect.Method
+import java.lang.reflect.Modifier
 
 class DisableThemeAdNew : BaseHook() {
+    private var globalAdManagerChecks: List<Method> = emptyList()
+    private var globalNativeAdReady: Method? = null
+    private var globalFeedBigCardAdInsert: Method? = null
+    private var globalFeedFlowAdInsert: Method? = null
+
+    override fun useDexKit() = true
+
+    override fun initDexKit(): Boolean {
+        globalAdManagerChecks = optionalMemberList("GlobalAdManagerChecks") { bridge ->
+            bridge.findClass {
+                matcher {
+                    usingStrings("miglobaladsdk_thememanager", "close ad in setting")
+                }
+            }.findMethod {
+                matcher {
+                    modifiers = Modifier.PUBLIC
+                    paramTypes("java.lang.String")
+                    returnType = "boolean"
+                }
+            }
+        }
+
+        globalNativeAdReady = optionalMember("GlobalNativeAdReady") { bridge ->
+            bridge.findClass {
+                matcher {
+                    usingStrings("NativeAdMgr", "native ad firebase config : ")
+                }
+            }.findMethod {
+                matcher {
+                    paramCount = 0
+                    returnType = "boolean"
+                }
+            }.singleOrNull()
+        }
+
+        globalFeedBigCardAdInsert = optionalMember("GlobalFeedBigCardAdInsert") { bridge ->
+            bridge.findClass {
+                matcher {
+                    usingStrings("bigcardAdInsert", "flowAdInsert")
+                }
+            }.findMethod {
+                matcher {
+                    usingStrings("bigcardAdInsert")
+                    returnType = "void"
+                }
+            }.singleOrNull()
+        }
+
+        globalFeedFlowAdInsert = optionalMember("GlobalFeedFlowAdInsert") { bridge ->
+            bridge.findClass {
+                matcher {
+                    usingStrings("bigcardAdInsert", "flowAdInsert")
+                }
+            }.findMethod {
+                matcher {
+                    usingStrings("flowAdInsert")
+                    returnType = "void"
+                }
+            }.singleOrNull()
+        }
+
+        return true
+    }
+
     override fun init() {
         runCatching {
             DrmManager::class.java.findAllMethods { name("isSupportAd") }.createHooks {
@@ -40,7 +106,11 @@ class DisableThemeAdNew : BaseHook() {
         }
         runCatching {
             DrmManager::class.java.findAllMethods { name("setSupportAd") }.createHooks {
-                returnConstant(false)
+                before {
+                    if (it.args.size >= 2) {
+                        it.args[1] = false
+                    }
+                }
             }
         }.onFailure {
             XposedLog.e(TAG, it)
@@ -54,6 +124,22 @@ class DisableThemeAdNew : BaseHook() {
 
         removeAds("com.android.thememanager.recommend.view.listview.viewholder.SelfFontItemAdViewHolder")
         removeAds("com.android.thememanager.recommend.view.listview.viewholder.SelfRingtoneItemAdViewHolder")
+
+        // Global ThemeManager ad stack (miglobaladsdk / NativeAdMgr / feed ad insertion)
+        globalAdManagerChecks.forEach { method ->
+            method.createHook {
+                returnConstant(false)
+            }
+        }
+        globalNativeAdReady?.createHook {
+            returnConstant(false)
+        }
+        globalFeedBigCardAdInsert?.createHook {
+            before { it.result = null }
+        }
+        globalFeedFlowAdInsert?.createHook {
+            before { it.result = null }
+        }
     }
 
     private fun removeAds(className: String) {

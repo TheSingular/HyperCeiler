@@ -18,6 +18,7 @@
 */
 package com.sevtinge.hyperceiler.libhook.rules.securitycenter.other
 
+import com.sevtinge.hyperceiler.common.log.XposedLog
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createHook
 import org.luckypray.dexkit.query.enums.StringMatchType
@@ -26,13 +27,10 @@ import java.lang.reflect.Method
 object BypassSimLockMiAccountAuth : BaseHook() {
     override fun useDexKit() = true
 
-    override fun initDexKit(): Boolean {
-        findMethod
-        return true
-    }
+    private var simLockMethods: List<Method> = emptyList()
 
-    private val findMethod by lazy<List<Method>> {
-        requiredMemberList("BypassSimLockMiAccountAuth") {
+    override fun initDexKit(): Boolean {
+        simLockMethods = optionalMemberList("BypassSimLockMiAccountAuth") {
             it.findClass {
                 matcher {
                     addUsingString("SimLockUtils", StringMatchType.Contains)
@@ -47,10 +45,15 @@ object BypassSimLockMiAccountAuth : BaseHook() {
                 }
             }
         }
+        return true
     }
 
     override fun init() {
-        findMethod.last().createHook {
+        val target = simLockMethods.lastOrNull() ?: run {
+            XposedLog.w(TAG, packageName, "SimLock MiAccount auth absent in this ROM; skip")
+            return
+        }
+        target.createHook {
             returnConstant(true)
         }
     }
