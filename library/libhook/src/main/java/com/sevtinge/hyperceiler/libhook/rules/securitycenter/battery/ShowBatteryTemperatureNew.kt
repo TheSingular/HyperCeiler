@@ -43,12 +43,10 @@ import java.lang.reflect.Modifier
 object ShowBatteryTemperatureNew : BaseHook() {
     override fun useDexKit() = true
 
+    private var smartChargeClazz: Method? = null
+
     override fun initDexKit(): Boolean {
-        smartChargeClazz
-        return true
-    }
-    private val smartChargeClazz by lazy<Method> {
-        requiredMember("SmartChargeClazz") {
+        smartChargeClazz = optionalMember("SmartChargeClazz") {
             it.findMethod {
                 searchPackages("com.miui.powercenter.nightcharge")
                 matcher {
@@ -68,20 +66,26 @@ object ShowBatteryTemperatureNew : BaseHook() {
 
                     addUsingString("℃")
                 }
-            }.single()
+            }.singleOrNull()
         }
+        return true
     }
 
     override fun init() {
-        try {
-            newBatteryTemperature()
-        } catch (_: Throwable) {
+        val target = smartChargeClazz
+        if (target != null) {
+            try {
+                newBatteryTemperature(target)
+            } catch (_: Throwable) {
+                oldBatteryTemperature()
+            }
+        } else {
             oldBatteryTemperature()
         }
     }
 
-    private fun newBatteryTemperature() {
-        smartChargeClazz.createHook {
+    private fun newBatteryTemperature(target: Method) {
+        target.createHook {
             after {
                 it.result = getBatteryTemperature(it.args[0] as Context).toString() + "℃"
             }
@@ -208,7 +212,7 @@ object ShowBatteryTemperatureNew : BaseHook() {
         return context.registerReceiver(
             null as BroadcastReceiver?,
             IntentFilter("android.intent.action.BATTERY_CHANGED")
-        )!!.getIntExtra("temperature", 0) / 10
+        )?.getIntExtra("temperature", 0)?.div(10) ?: 0
     }
 }
 

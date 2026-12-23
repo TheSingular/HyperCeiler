@@ -31,7 +31,7 @@ public class DisableNetworkAssistantOfflineInfoManager extends BaseHook {
     public void init() {
         hookAllConstructors("com.mobile.businesshall.bean.OffLineData$BaseData", new IMethodHook() {
             @Override
-            public void before(HookParam param) {
+            public void after(HookParam param) {
                 setBooleanField(param.getThisObject(), "isOffline", false);
             }
         });

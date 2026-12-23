@@ -92,6 +92,7 @@ public class Taplus extends BaseHook {
                 @Override
                 public void before(HookParam param) {
                     Context mContext = (Context) param.getArgs()[0];
+                    if (mContext == null) return;
                     boolean z = (boolean) param.getArgs()[1];
                     Settings.System.putInt(
                         mContext.getContentResolver(),
@@ -107,24 +108,19 @@ public class Taplus extends BaseHook {
                 @Override
                 public void before(HookParam param) {
                     Context mContext = (Context) param.getArgs()[0];
+                    if (mContext == null) return;
                     SharedPreferences sharedPreferences = mContext.getSharedPreferences("pref_com_miui_contentextension", 0);
                     boolean system = false;
                     boolean prefer = false;
                     try {
-                        if (mContext != null) {
-                            try {
-                                system = Settings.System.getInt(
-                                    mContext.getContentResolver(),
-                                    "key_enable_taplus", 0) == 1;
-                                prefer = sharedPreferences.getBoolean("key_enable_taplus", false);
-                            } catch (Throwable e) {
-                                system = false;
-                                prefer = false;
-                                XposedLog.e(TAG, "key_enable_taplus: " + e);
-                            }
-                        }
+                        system = Settings.System.getInt(
+                            mContext.getContentResolver(),
+                            "key_enable_taplus", 0) == 1;
+                        prefer = sharedPreferences.getBoolean("key_enable_taplus", false);
                     } catch (Throwable e) {
-                        XposedLog.e(TAG, "isTaplusEnable: " + e);
+                        system = false;
+                        prefer = false;
+                        XposedLog.e(TAG, "key_enable_taplus: " + e);
                     }
                     if ((system && !prefer) || (!system && prefer)) {
                         try {
@@ -175,9 +171,12 @@ public class Taplus extends BaseHook {
             public void onChange(boolean selfChange, @Nullable Uri uri) {
                 boolean z;
                 z = getTaplus(context);
-                com.sevtinge.hyperceiler.libhook.base.BaseHook.callStaticMethod(
-                    findClassIfExists("com.miui.contentextension.utils.TaplusSettingUtils"),
-                    "setTaplusEnableStatus", context, z);
+                Class<?> taplusSettingUtils = findClassIfExists("com.miui.contentextension.utils.TaplusSettingUtils");
+                if (taplusSettingUtils != null) {
+                    com.sevtinge.hyperceiler.libhook.base.BaseHook.callStaticMethod(
+                        taplusSettingUtils,
+                        "setTaplusEnableStatus", context, z);
+                }
                 /*com.sevtinge.hyperceiler.libhook.base.BaseHook.callStaticMethod(
                     findClassIfExists(
                         "com.miui.contentextension.utils.ContentCatcherUtil"),

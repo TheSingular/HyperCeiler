@@ -32,7 +32,6 @@ public class DisableSafepayAutoScan extends BaseHook {
                         .usingStrings("key_safepay_auto_scan_state")
                         .paramCount(0)
                     )).singleOrNull();
-                methodData.toDexMethod().serialize();
                 return methodData;
             }
         });

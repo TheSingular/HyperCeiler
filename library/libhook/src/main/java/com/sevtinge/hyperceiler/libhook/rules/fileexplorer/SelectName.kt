@@ -33,9 +33,13 @@ object SelectName : BaseHook() {
                 name("onFinishInflate")
             }.createHook {
                 after {
-                    (it.thisObject.getObjectField("mFileNameTextView") as TextView).apply {
-                        setTextIsSelectable(PrefsBridge.getBoolean("file_explorer_can_selectable"))
-                        isSingleLine = PrefsBridge.getBoolean("file_explorer_is_single_line")
+                    (it.thisObject.getObjectField("mFileNameTextView") as? TextView)?.apply {
+                        if (PrefsBridge.getBoolean("file_explorer_can_selectable")) {
+                            setTextIsSelectable(true)
+                        }
+                        if (PrefsBridge.getBoolean("file_explorer_is_single_line")) {
+                            isSingleLine = true
+                        }
                     }
                 }
             }

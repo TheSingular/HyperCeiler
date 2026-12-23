@@ -23,6 +23,7 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.ViewGroup;
 
+import com.sevtinge.hyperceiler.common.log.XposedLog;
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge;
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
 import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
@@ -45,12 +46,15 @@ public class SkipCountDownLimit extends BaseHook {
 
     @Override
     protected boolean useDexKit() {
-        return true;
+        return PrefsBridge.getBoolean("security_center_skip_count_down_limit_direct");
     }
 
     @Override
     protected boolean initDexKit() {
-        mSkipCountDownLimitMethod = requiredMember("SkipCountDownLimitFragment", new IDexKit() {
+        if (!PrefsBridge.getBoolean("security_center_skip_count_down_limit_direct")) {
+            return true;
+        }
+        mSkipCountDownLimitMethod = optionalMember("SkipCountDownLimitFragment", new IDexKit() {
             @Override
             public BaseData dexkit(DexKitBridge bridge) throws ReflectiveOperationException {
                 MethodData methodData = bridge.findClass(FindClass.create()
@@ -66,26 +70,29 @@ public class SkipCountDownLimit extends BaseHook {
 
     @Override
     public void init() {
-        if (PrefsBridge.getBoolean("security_center_skip_count_down_limit_direct")){
-            findAndHookMethod("com.miui.permcenter.privacymanager.InterceptBaseFragment", "onInflateView", LayoutInflater.class, ViewGroup.class, Bundle.class, new IMethodHook() {
-                @Override
-                public void after(HookParam param) {
-                    callMethod(param.getThisObject(), mSkipCountDownLimitMethod.getName(), true);
-                }
-            });
-        } else {
-            findAndHookMethod("com.miui.permcenter.privacymanager.model.InterceptBaseActivity", "onCreate", Bundle.class, new IMethodHook() {
-                @Override
-                public void before(HookParam param) {
-                    Bundle bundle = (Bundle) param.getArgs()[0];
-                    if (bundle == null) {
-                        bundle = new Bundle();
-                        param.getArgs()[0] = bundle;
+        if (PrefsBridge.getBoolean("security_center_skip_count_down_limit_direct")) {
+            if (mSkipCountDownLimitMethod != null) {
+                findAndHookMethod("com.miui.permcenter.privacymanager.InterceptBaseFragment", "onInflateView", LayoutInflater.class, ViewGroup.class, Bundle.class, new IMethodHook() {
+                    @Override
+                    public void after(HookParam param) {
+                        callMethod(param.getThisObject(), mSkipCountDownLimitMethod.getName(), true);
                     }
-                    bundle.putInt("KET_STEP_COUNT", 0);
-                    bundle.putBoolean("KEY_ALLOW_ENABLE", true);
-                }
-            });
+                });
+                return;
+            }
+            XposedLog.w(TAG, getPackageName(), "SkipCountDownLimitFragment method not found, falling back to InterceptBaseActivity");
         }
+        findAndHookMethod("com.miui.permcenter.privacymanager.model.InterceptBaseActivity", "onCreate", Bundle.class, new IMethodHook() {
+            @Override
+            public void before(HookParam param) {
+                Bundle bundle = (Bundle) param.getArgs()[0];
+                if (bundle == null) {
+                    bundle = new Bundle();
+                    param.getArgs()[0] = bundle;
+                }
+                bundle.putInt("KET_STEP_COUNT", 0);
+                bundle.putBoolean("KEY_ALLOW_ENABLE", true);
+            }
+        });
     }
 }

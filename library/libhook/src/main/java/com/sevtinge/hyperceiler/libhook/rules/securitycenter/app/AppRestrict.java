@@ -36,22 +36,25 @@ public class AppRestrict extends BaseHook {
     @Override
     public void init() {
         mAppManageUtils = findClassIfExists("com.miui.appmanager.AppManageUtils");
+        if (mAppManageUtils != null) {
+            Method[] mGetAppInfo = com.sevtinge.hyperceiler.libhook.base.BaseHook.findMethodsByExactParameters(mAppManageUtils, ApplicationInfo.class, Object.class, PackageManager.class, String.class, int.class, int.class);
 
-        Method[] mGetAppInfo = com.sevtinge.hyperceiler.libhook.base.BaseHook.findMethodsByExactParameters(mAppManageUtils, ApplicationInfo.class, Object.class, PackageManager.class, String.class, int.class, int.class);
-
-        if (mGetAppInfo.length == 0) {
-            XposedLog.e(TAG, getPackageName(), "Cannot find getAppInfo method!");
-        } else {
-            hookMethod(mGetAppInfo[0], new IMethodHook() {
-                @Override
-                public void after(HookParam param) {
-                    if ((int) param.getArgs()[3] == 128 && (int) param.getArgs()[4] == 0) {
-                        ApplicationInfo appInfo = (ApplicationInfo) param.getResult();
-                        appInfo.flags &= ~ApplicationInfo.FLAG_SYSTEM;
-                        param.setResult(appInfo);
+            if (mGetAppInfo.length == 0) {
+                XposedLog.e(TAG, getPackageName(), "Cannot find getAppInfo method!");
+            } else {
+                hookMethod(mGetAppInfo[0], new IMethodHook() {
+                    @Override
+                    public void after(HookParam param) {
+                        if ((int) param.getArgs()[3] == 128 && (int) param.getArgs()[4] == 0) {
+                            ApplicationInfo appInfo = (ApplicationInfo) param.getResult();
+                            if (appInfo != null) {
+                                appInfo.flags &= ~ApplicationInfo.FLAG_SYSTEM;
+                                param.setResult(appInfo);
+                            }
+                        }
                     }
-                }
-            });
+                });
+            }
         }
 
         findAndHookMethod("com.miui.networkassistant.ui.fragment.ShowAppDetailFragment", "initFirewallData", new IMethodHook() {

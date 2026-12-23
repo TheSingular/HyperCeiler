@@ -22,7 +22,6 @@ import android.view.View
 import com.sevtinge.hyperceiler.common.log.XposedLog
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
 import io.github.lingqiqi5211.ezhooktool.core.findMethod
-import io.github.lingqiqi5211.ezhooktool.core.loadClass
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createHook
 import org.luckypray.dexkit.query.enums.StringMatchType
 import java.lang.reflect.Method
@@ -30,15 +29,13 @@ import java.lang.reflect.Method
 object LockOneHundredPoints : BaseHook() {
     override fun useDexKit() = true
 
+    private var scoreOld: Method? = null
+    private var score: List<Method> = emptyList()
+    private var score3: Method? = null
+    private var addRiskApp: Method? = null
+
     override fun initDexKit(): Boolean {
-        scoreOld
-        score
-        score3
-        addRiskApp
-        return true
-    }
-    private val scoreOld by lazy<Method> {
-        requiredMember("LockOneHundredPoints1") {
+        scoreOld = optionalMember("LockOneHundredPoints1") {
             it.findClass {
                 matcher {
                     className = "com.miui.securityscan.scanner.ScoreManager"
@@ -48,12 +45,10 @@ object LockOneHundredPoints : BaseHook() {
                     addUsingString("getMinusPredictScore", StringMatchType.Contains)
                     returnType = "int"
                 }
-            }.single()
+            }.singleOrNull()
         }
-    }
 
-    private val score by lazy<List<Method>> {
-        optionalMemberList("LockOneHundredPoints2") {
+        score = optionalMemberList("LockOneHundredPoints2") {
             it.findClass {
                 matcher {
                     className = "com.miui.securityscan.scanner.ScoreManager"
@@ -79,10 +74,8 @@ object LockOneHundredPoints : BaseHook() {
                 }
             }
         }
-    }
 
-    private val score3 by lazy<Method> {
-        requiredMember("LockOneHundredPointsField") {
+        score3 = optionalMember("LockOneHundredPointsField") {
             it.findClass {
                 matcher {
                     className = "com.miui.securityscan.scanner.ScoreManager"
@@ -99,12 +92,10 @@ object LockOneHundredPoints : BaseHook() {
                         returnType = "int"
                     }
                 }
-            }.single()
+            }.singleOrNull()
         }
-    }
 
-    private val addRiskApp by lazy<Method> {
-        requiredMember("AddRiskApp") {
+        addRiskApp = optionalMember("AddRiskApp") {
             it.findClass {
                 matcher {
                     className = "com.miui.securityscan.scanner.ScoreManager"
@@ -124,34 +115,60 @@ object LockOneHundredPoints : BaseHook() {
                     paramCount = 1
                     returnType = "void"
                 }
-            }.single()
+            }.singleOrNull()
         }
+
+        return true
     }
 
     override fun init() {
-        loadClass("com.miui.securityscan.ui.main.MainContentFrame").findMethod { name("onClick"); parameterTypes(View::class.java) }.createHook {
-                returnConstant(null)
-            }
-
         runCatching {
-            scoreOld.createHook {
-                returnConstant(0)
+            findClassIfExists("com.miui.securityscan.ui.main.MainContentFrame")
+                ?.findMethod { name("onClick"); parameterTypes(View::class.java) }
+                ?.createHook {
+                    returnConstant(null)
+                }
+        }.onFailure {
+            XposedLog.e(TAG, lpparam.packageName, "LockOneHundredPoints MainContentFrame hook Failed: $it")
+        }
+
+        scoreOld?.let { method ->
+            runCatching {
+                method.createHook {
+                    returnConstant(0)
+                }
+            }.onFailure {
+                XposedLog.e(TAG, lpparam.packageName, "LockOneHundredPoints scoreOld hook Failed: $it")
             }
-            // 改动日志 (2026.12.06)：score 由 requiredMember + single() 改为
-            // optionalMemberList（j()/s() 两个同构满分 getter），逐个 hook 返回 100。
-            score.forEach { scoreMethod ->
-                scoreMethod.createHook {
+        }
+        // 改动日志 (2026.12.06)：score 由 requiredMember + single() 改为
+        // optionalMemberList（j()/s() 两个同构满分 getter），逐个 hook 返回 100。
+        score.forEach { method ->
+            runCatching {
+                method.createHook {
                     returnConstant(100)
                 }
+            }.onFailure {
+                XposedLog.e(TAG, lpparam.packageName, "LockOneHundredPoints score hook Failed: $it")
             }
-            score3.createHook {
-                returnConstant(true)
+        }
+        score3?.let { method ->
+            runCatching {
+                method.createHook {
+                    returnConstant(true)
+                }
+            }.onFailure {
+                XposedLog.e(TAG, lpparam.packageName, "LockOneHundredPoints score3 hook Failed: $it")
             }
-            addRiskApp.createHook {
-                returnConstant(null)
+        }
+        addRiskApp?.let { method ->
+            runCatching {
+                method.createHook {
+                    returnConstant(null)
+                }
+            }.onFailure {
+                XposedLog.e(TAG, lpparam.packageName, "LockOneHundredPoints addRiskApp hook Failed: $it")
             }
-        }.onFailure {
-            XposedLog.e(TAG, lpparam.packageName, "LockOneHundredPoints hook Failed: $it")
         }
     }
 }

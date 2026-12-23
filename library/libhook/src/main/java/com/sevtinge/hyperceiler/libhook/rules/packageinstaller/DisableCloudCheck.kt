@@ -87,7 +87,7 @@ object DisableCloudCheck : BaseHook() {
                             BaseHook.invokeOriginalMethod(
                                 param.executable as Method,
                                 param.thisObject,
-                                param.args
+                                *param.args
                             )
                         }
                     }

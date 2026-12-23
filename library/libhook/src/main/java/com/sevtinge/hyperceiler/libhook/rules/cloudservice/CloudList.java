@@ -44,7 +44,6 @@ public class CloudList extends BaseHook {
                 .matcher(MethodMatcher.create()
                     .usingStrings("support_google_csp_sync")
                 )).singleOrNull();
-            methodData.toDexMethod().serialize();
             return methodData;
         });
         return true;

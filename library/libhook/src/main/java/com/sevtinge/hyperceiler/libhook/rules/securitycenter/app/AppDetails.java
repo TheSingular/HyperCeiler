@@ -47,6 +47,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+import io.github.lingqiqi5211.ezhooktool.core.java.Fields;
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
 import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
@@ -101,8 +102,7 @@ public class AppDetails extends BaseHook {
         if (cached != null) {
             return cached.orElse(null);
         }
-        Field found = com.sevtinge.hyperceiler.libhook.base.BaseHook.findFirstFieldByExactType(
-            cls, PackageInfo.class);
+        Field found = findFirstFieldByExactTypeOrNull(cls, PackageInfo.class);
         if (found != null) {
             found.setAccessible(true);
             mPackageInfoFieldCache.put(cls, Optional.of(found));
@@ -110,6 +110,13 @@ public class AppDetails extends BaseHook {
         }
         mPackageInfoFieldCache.put(cls, Optional.empty());
         return null;
+    }
+
+    private static Field findFirstFieldByExactTypeOrNull(Class<?> clazz, Class<?> type) {
+        if (clazz == null || type == null) {
+            return null;
+        }
+        return Fields.find(clazz).filterByType(type).firstOrNull();
     }
 
     private void hookFragmentConstructor() {
@@ -128,8 +135,14 @@ public class AppDetails extends BaseHook {
         findAndHookMethod(mAmAppInfoCls, "onCreate", Bundle.class, new IMethodHook() {
             @Override
             public void after(HookParam param) {
+                WeakReference<Activity> actRef = new WeakReference<>((Activity) param.getThisObject());
                 Handler handler = new Handler(Looper.getMainLooper());
-                handler.post(() -> handleActivityCreated((Activity) param.getThisObject()));
+                handler.post(() -> {
+                    Activity act = actRef.get();
+                    if (act != null && !act.isFinishing() && !act.isDestroyed()) {
+                        handleActivityCreated(act);
+                    }
+                });
             }
         });
     }
@@ -256,9 +269,9 @@ public class AppDetails extends BaseHook {
         Class<?> thizClass = thiz.getClass();
         Field prefField = mPrefCategoryFieldCache.get(thizClass);
         if (prefField == null) {
-            prefField = com.sevtinge.hyperceiler.libhook.base.BaseHook.findFirstFieldByExactType(
+            prefField = findFirstFieldByExactTypeOrNull(
                 thizClass,
-                com.sevtinge.hyperceiler.libhook.base.BaseHook.findClass("androidx.preference.PreferenceCategory", cl)
+                findClassIfExists("androidx.preference.PreferenceCategory", cl)
             );
             if (prefField == null) {
                 XposedLog.e(TAG, "Cannot find PreferenceCategory field!");
@@ -269,7 +282,9 @@ public class AppDetails extends BaseHook {
         }
 
         Object prefGroup = prefField.get(thiz);
-        com.sevtinge.hyperceiler.libhook.base.BaseHook.callMethod(prefGroup, "addPreference", textPref);
+        if (prefGroup != null) {
+            com.sevtinge.hyperceiler.libhook.base.BaseHook.callMethod(prefGroup, "addPreference", textPref);
+        }
     }
 
     private void addCustomPreferences(Method addPrefMethod, Object fragment, PackageInfo packageInfo, Resources modRes) throws Exception {
@@ -299,11 +314,14 @@ public class AppDetails extends BaseHook {
             modRes.getString(R.string.app_details_sdk),
             String.valueOf(packageInfo.applicationInfo.targetSdkVersion));
 
+        WeakReference<Object> fragmentRef = new WeakReference<>(fragment);
         handler.post(() -> {
+            Object frag = fragmentRef.get();
+            if (frag == null) return;
             try {
-                addPrefMethod.invoke(fragment, "open_in_market",
+                addPrefMethod.invoke(frag, "open_in_market",
                     modRes.getString(R.string.app_details_playstore), "");
-                addPrefMethod.invoke(fragment, "open_in_app",
+                addPrefMethod.invoke(frag, "open_in_app",
                     modRes.getString(R.string.app_details_launch), "");
             } catch (Throwable t) {
                 XposedLog.w(TAG, getPackageName(), "addCustomPreferences error", t);
@@ -320,7 +338,7 @@ public class AppDetails extends BaseHook {
             @SuppressLint("DiscouragedApi")
             @Override
             public void before(HookParam param) {
-                Object pref = param.getArgs()[0];
+                Object pref = param.getArgs().length > 0 ? param.getArgs()[0] : null;
                 if (pref == null) return;
                 String key = (String) com.sevtinge.hyperceiler.libhook.base.BaseHook.callMethod(pref, "getKey");
                 if (key == null) return;
@@ -330,7 +348,7 @@ public class AppDetails extends BaseHook {
                 }
 
                 Activity act = resolveActivity(param.getThisObject());
-                if (act == null) return;
+                if (act == null || act.isFinishing() || act.isDestroyed()) return;
 
                 PackageInfo pkgInfo = null;
                 try {
@@ -342,7 +360,8 @@ public class AppDetails extends BaseHook {
                 }
                 if (pkgInfo == null) return;
 
-                String title = (String) com.sevtinge.hyperceiler.libhook.base.BaseHook.callMethod(pref, "getTitle");
+                CharSequence titleCs = (CharSequence) com.sevtinge.hyperceiler.libhook.base.BaseHook.callMethod(pref, "getTitle");
+                String title = titleCs != null ? titleCs.toString() : "";
                 Resources modRes = getModuleRes(act);
                 handlePreferenceClick(key, title, act, pkgInfo, modRes, param);
             }
@@ -371,11 +390,15 @@ public class AppDetails extends BaseHook {
 
     private void handleCopyPath(Activity act, String title, String path, HookParam param) {
         ClipboardManager clipboard = (ClipboardManager) act.getSystemService(Context.CLIPBOARD_SERVICE);
-        clipboard.setPrimaryClip(ClipData.newPlainText(title, path));
+        if (clipboard != null) {
+            clipboard.setPrimaryClip(ClipData.newPlainText(title, path));
+        }
 
-        Toast.makeText(act, act.getResources().getIdentifier(
-                "app_manager_copy_pkg_to_clip", "string", act.getPackageName()),
-            Toast.LENGTH_SHORT).show();
+        int toastResId = act.getResources().getIdentifier(
+            "app_manager_copy_pkg_to_clip", "string", act.getPackageName());
+        if (toastResId != 0) {
+            Toast.makeText(act, toastResId, Toast.LENGTH_SHORT).show();
+        }
 
         param.setResult(true);
     }
