@@ -56,15 +56,20 @@ public class LogStatusManager {
 
     public static volatile int logLevel = LogLevelManager.getDefaultLogLevel();
 
-    public static void init(Context context, String appPrivateDir, Runnable xposedLogSyncer, Runnable onConfigReady) {
-        // 1. 初始化配置管理器
+    /**
+     * Prepare log configuration for all process starts, including Provider-only
+     * cold starts. Health checks and historical imports remain UI-triggered.
+     */
+    public static void initializeConfiguration(Context context, String appPrivateDir) {
         LogConfigManager.init(appPrivateDir);
         logLevelConfigBasePath = appPrivateDir;
         logLevel = readLogLevelFromFile();
         observeLogLevel(context, appPrivateDir);
-
-        // 2. 设置本地日志基准目录
         LoggerHealthChecker.localLogBaseDir = new File(appPrivateDir, "files/log");
+    }
+
+    public static void init(Context context, String appPrivateDir, Runnable xposedLogSyncer, Runnable onConfigReady) {
+        initializeConfiguration(context, appPrivateDir);
 
         // 3. 配置就绪回调
         if (onConfigReady != null) {
@@ -81,9 +86,17 @@ public class LogStatusManager {
 
                 // 检查日志服务存活状态
                 IS_LOGGER_ALIVE = LoggerHealthChecker.isLoggerAlive();
-                notifyListeners();
+            } catch (Throwable t) {
+                IS_LOGGER_ALIVE = false;
+                AndroidLog.e("LogStatusManager", "Log health check failed", t);
             } finally {
-                healthCheckLatch.countDown();
+                try {
+                    notifyListeners();
+                } catch (Throwable t) {
+                    AndroidLog.e("LogStatusManager", "Log health check listener failed", t);
+                } finally {
+                    healthCheckLatch.countDown();
+                }
             }
         }, "LogHealthCheck").start();
     }
@@ -163,6 +176,19 @@ public class LogStatusManager {
             );
             hookLogLevelObserverContext = targetContext;
             syncLogLevelFromPrefs();
+        }
+    }
+
+    public static void detachHookLogLevelObserver() {
+        synchronized (logLevelLock) {
+            if (hookLogLevelObserver != null && hookLogLevelObserverContext != null) {
+                try {
+                    hookLogLevelObserverContext.getContentResolver().unregisterContentObserver(hookLogLevelObserver);
+                } catch (Throwable ignored) {
+                }
+            }
+            hookLogLevelObserverContext = null;
+            hookLogLevelObserver = null;
         }
     }
 
