@@ -18,6 +18,7 @@
  */
 package com.sevtinge.hyperceiler.dashboard;
 
+import android.app.Activity;
 import android.content.Context;
 import android.content.res.Resources;
 import android.content.res.XmlResourceParser;
@@ -80,18 +81,28 @@ public class DashboardFragment extends SettingsPreferenceFragment {
         super.onCreatePreferencesAfter(bundle, s);
         int xmlResId = getPreferenceScreenResId();
         // 先查缓存
-        if (sQuickRestartCache.containsKey(xmlResId)) {
-            mQuickRestartPackageName = sQuickRestartCache.get(xmlResId);
-        } else {
-            // 缓存未命中，后台解析，不阻塞主线程
-            ThreadUtils.postOnBackgroundThread(() -> {
-                String pkg = getQuickRestartPackageName(requireContext(), xmlResId);
-                sQuickRestartCache.put(xmlResId, pkg != null ? pkg : "");
-                ThreadUtils.postOnMainThread(() -> {
-                    mQuickRestartPackageName = pkg;
-                    requireActivity().invalidateOptionsMenu();
-                });
-            });
+        if (xmlResId != 0) {
+            if (sQuickRestartCache.containsKey(xmlResId)) {
+                mQuickRestartPackageName = sQuickRestartCache.get(xmlResId);
+            } else {
+                // 缓存未命中，后台解析，不阻塞主线程
+                Context context = getContext();
+                if (context != null) {
+                    Context appContext = context.getApplicationContext();
+                    ThreadUtils.postOnBackgroundThread(() -> {
+                        String pkg = getQuickRestartPackageName(appContext, xmlResId);
+                        sQuickRestartCache.put(xmlResId, pkg != null ? pkg : "");
+                        ThreadUtils.postOnMainThread(() -> {
+                            if (!isAdded()) return;
+                            mQuickRestartPackageName = pkg;
+                            Activity activity = getActivity();
+                            if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+                                activity.invalidateOptionsMenu();
+                            }
+                        });
+                    });
+                }
+            }
         }
         checkHighlightedKeyVisibility();
     }
@@ -116,7 +127,10 @@ public class DashboardFragment extends SettingsPreferenceFragment {
         }
 
         if (unavailable) {
-            Toast.makeText(getContext(), getString(R.string.search_result_not_available), Toast.LENGTH_SHORT).show();
+            Context context = getContext();
+            if (context != null) {
+                Toast.makeText(context, context.getString(R.string.search_result_not_available), Toast.LENGTH_SHORT).show();
+            }
         }
     }
 
@@ -134,10 +148,14 @@ public class DashboardFragment extends SettingsPreferenceFragment {
             @Override
             public boolean onMenuItemSelected(@NonNull MenuItem item) {
                 if (item.getItemId() == R.id.quick_restart && !TextUtils.isEmpty(mQuickRestartPackageName)) {
+                    Context context = getContext();
+                    if (context == null) {
+                        return true;
+                    }
                     if ("system".equals(mQuickRestartPackageName)) {
-                        DialogHelper.showRestartSystemDialog(getContext());
+                        DialogHelper.showRestartSystemDialog(context);
                     } else {
-                        DialogHelper.showRestartDialog(getContext(), mQuickRestartPackageName);
+                        DialogHelper.showRestartDialog(context, mQuickRestartPackageName);
                     }
                     return true;
                 }

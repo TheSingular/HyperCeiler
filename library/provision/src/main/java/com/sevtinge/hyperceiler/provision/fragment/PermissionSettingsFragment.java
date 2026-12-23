@@ -21,6 +21,7 @@ package com.sevtinge.hyperceiler.provision.fragment;
 import static com.sevtinge.hyperceiler.provision.utils.NetworkManager.isInternetAvailable;
 import static com.sevtinge.hyperceiler.provision.utils.NetworkManager.isNetworkConnected;
 
+import android.app.Activity;
 import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -39,6 +40,7 @@ import com.sevtinge.hyperceiler.provision.widget.PermissionItemView;
 import java.io.File;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 
 import fan.provision.OobeUtils;
 
@@ -90,60 +92,81 @@ public class PermissionSettingsFragment extends BaseFragment {
         registerNetworkCallback();
     }
 
-    private void checkRooted() {
-        executor.execute(() -> {
-            if (!isAdded()) return;
+    private void runOnUiThreadIfAlive(@NonNull Runnable action) {
+        Activity activity = getActivity();
+        if (!isAdded() || activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            if (!isAdded() || getView() == null || activity.isFinishing() || activity.isDestroyed()) {
+                return;
+            }
+            action.run();
+        });
+    }
 
-            requireActivity().runOnUiThread(() -> {
+    private void submitTask(@NonNull Runnable task) {
+        if (executor.isShutdown()) return;
+        try {
+            executor.execute(task);
+        } catch (RejectedExecutionException ignored) {
+        }
+    }
+
+    private void checkRooted() {
+        submitTask(() -> {
+            boolean rooted = isDeviceRooted();
+            runOnUiThreadIfAlive(() -> {
                 if (mRootPermissionItem != null) {
-                    mRootPermissionItem.setChecked(isDeviceRooted());
+                    mRootPermissionItem.setChecked(rooted);
                 }
             });
         });
     }
 
     private void checkLsp() {
-        executor.execute(() -> {
-            if (!isAdded()) return;
-
-            requireActivity().runOnUiThread(() -> {
-                if (mLspPermissionItem != null) {
-                    mLspPermissionItem.setChecked(isModuleActive);
-                }
-            });
-        });
+        submitTask(() -> runOnUiThreadIfAlive(() -> {
+            if (mLspPermissionItem != null) {
+                mLspPermissionItem.setChecked(isModuleActive);
+            }
+        }));
     }
 
     private void checkNetwork() {
-        executor.execute(() -> {
-            boolean connected = isNetworkConnected(requireContext());
+        Context context = getContext();
+        if (context == null) return;
+        Context appContext = context.getApplicationContext();
+        submitTask(() -> {
+            boolean connected = isNetworkConnected(appContext);
             boolean internet = connected && isInternetAvailable();
 
-            if (!isAdded()) return;
-
-            requireActivity().runOnUiThread(() -> {
-                mNetworkPermissionItem.setChecked(internet);
+            runOnUiThreadIfAlive(() -> {
+                if (mNetworkPermissionItem != null) {
+                    mNetworkPermissionItem.setChecked(internet);
+                }
                 setAllowNext(internet);
             });
         });
     }
 
     private void updateNetworkState(boolean state) {
-        if (!isAdded()) return;
-
-        requireActivity().runOnUiThread(() -> {
-            mNetworkPermissionItem.setChecked(state);
+        runOnUiThreadIfAlive(() -> {
+            if (mNetworkPermissionItem != null) {
+                mNetworkPermissionItem.setChecked(state);
+            }
             setAllowNext(state);
         });
     }
 
     private void setAllowNext(boolean allowNext) {
-        if (!isAdded()) return;
-
-        requireActivity().runOnUiThread(() -> {
-            mNextView = OobeUtils.getNextView(getActivity());
-            mNextView.setEnabled(allowNext);
-            mNextView.setAlpha(allowNext ? OobeUtils.NO_ALPHA : OobeUtils.HALF_ALPHA);
+        runOnUiThreadIfAlive(() -> {
+            Activity activity = getActivity();
+            if (activity == null) return;
+            mNextView = OobeUtils.getNextView(activity);
+            if (mNextView != null) {
+                mNextView.setEnabled(allowNext);
+                mNextView.setAlpha(allowNext ? OobeUtils.NO_ALPHA : OobeUtils.HALF_ALPHA);
+            }
         });
     }
 
@@ -165,8 +188,10 @@ public class PermissionSettingsFragment extends BaseFragment {
     }
 
     private void registerNetworkCallback() {
+        Context context = getContext();
+        if (context == null) return;
         connectivityManager = (ConnectivityManager)
-            requireContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+            context.getApplicationContext().getSystemService(Context.CONNECTIVITY_SERVICE);
 
         if (connectivityManager == null) return;
 

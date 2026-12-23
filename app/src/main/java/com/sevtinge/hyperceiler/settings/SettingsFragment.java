@@ -413,7 +413,8 @@ public class SettingsFragment extends BasePreferenceFragment
         Set<String> skippedPackages
     ) {
         ScopeManager.applyScopeDiffAsync(requireContext(), currentSelected, targetSelected, (success, message) -> {
-            if (!isAdded()) {
+            Activity activity = getActivity();
+            if (!isAdded() || activity == null || activity.isFinishing() || activity.isDestroyed()) {
                 return;
             }
 

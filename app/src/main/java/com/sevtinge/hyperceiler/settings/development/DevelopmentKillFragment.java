@@ -18,7 +18,10 @@
  */
 package com.sevtinge.hyperceiler.settings.development;
 
+import android.app.Activity;
+import android.content.Context;
 import android.os.Handler;
+import android.os.Looper;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.EditText;
@@ -71,7 +74,7 @@ public class DevelopmentKillFragment extends SettingsPreferenceFragment implemen
         mKillPackage = findPreference("prefs_key_development_kill_package");
         mName = findPreference("prefs_key_development_kill_app_name");
         ExecutorService executorService = ThreadPoolManager.getInstance();
-        handler = new Handler(requireContext().getMainLooper());
+        handler = new Handler(Looper.getMainLooper());
         if (ensureInstalledAppsPermission()) {
             ToastHelper.makeText(ContextUtils.getContext(ContextUtils.FLAG_CURRENT_APP), getString(R.string.development_kill_loading_data));
             initApp(executorService);
@@ -200,18 +203,37 @@ public class DevelopmentKillFragment extends SettingsPreferenceFragment implemen
                 handler.post(new Runnable() {
                     @Override
                     public void run() {
+                        Context context = getContext();
+                        if (!isAdded() || context == null) {
+                            return;
+                        }
                         init = true;
-                        ToastHelper.makeText(ContextUtils.getContext(ContextUtils.FLAG_CURRENT_APP), getString(R.string.development_kill_loading_done));
+                        ToastHelper.makeText(
+                            ContextUtils.getContext(ContextUtils.FLAG_CURRENT_APP),
+                            context.getString(R.string.development_kill_loading_done)
+                        );
                     }
                 });
             }
         });
     }
 
+    @Override
+    public void onDestroyView() {
+        super.onDestroyView();
+        if (handler != null) {
+            handler.removeCallbacksAndMessages(null);
+        }
+    }
+
     private void showInDialog(EditDialogCallback callback) {
-        View view = LayoutInflater.from(getActivity()).inflate(R.layout.edit_dialog, null);
+        Activity activity = getActivity();
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            return;
+        }
+        View view = LayoutInflater.from(activity).inflate(R.layout.edit_dialog, null);
         EditText input = view.findViewById(R.id.title);
-        new AlertDialog.Builder(getActivity())
+        new AlertDialog.Builder(activity)
             .setTitle(R.string.kill_1)
             .setView(view)
             .setCancelable(false)
@@ -230,7 +252,11 @@ public class DevelopmentKillFragment extends SettingsPreferenceFragment implemen
     }
 
     private void showOutDialog(String show) {
-        new AlertDialog.Builder(getActivity())
+        Activity activity = getActivity();
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            return;
+        }
+        new AlertDialog.Builder(activity)
             .setCancelable(false)
             .setTitle(R.string.edit_out)
             .setMessage(show)
@@ -256,13 +282,18 @@ public class DevelopmentKillFragment extends SettingsPreferenceFragment implemen
             return;
         }
 
-        if (PermissionUtils.canReadInstalledApps(requireContext())
+        Context context = getContext();
+        if (!isAdded() || context == null) {
+            return;
+        }
+
+        if (PermissionUtils.canReadInstalledApps(context)
             || PermissionUtils.isInstalledAppsPermissionGranted(permissions, grantResults)) {
-            ToastHelper.makeText(ContextUtils.getContext(ContextUtils.FLAG_CURRENT_APP), getString(R.string.development_kill_loading_data));
+            ToastHelper.makeText(ContextUtils.getContext(ContextUtils.FLAG_CURRENT_APP), context.getString(R.string.development_kill_loading_data));
             initApp(ThreadPoolManager.getInstance());
             return;
         }
 
-        showOutDialog(getString(R.string.development_kill_permission_not_granted));
+        showOutDialog(context.getString(R.string.development_kill_permission_not_granted));
     }
 }
