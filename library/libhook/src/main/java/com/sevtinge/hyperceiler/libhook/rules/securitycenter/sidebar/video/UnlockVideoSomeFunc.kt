@@ -132,7 +132,7 @@ object UnlockVideoSomeFunc : BaseHook() {
                 }
                 val newName = String(newChar)
                 XposedLog.d(TAG, lpparam.packageName, "find EnhanceContours Method(${methods.declaringClass}) is $newName")
-                findTat.declaringClass.findMethod { name("newName") }.createHook {
+                findTat.declaringClass.findMethod { name(newName) }.createHook {
                         returnConstant(true)
                     }
             }

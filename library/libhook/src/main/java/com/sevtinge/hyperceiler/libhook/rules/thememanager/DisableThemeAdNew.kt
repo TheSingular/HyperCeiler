@@ -24,7 +24,6 @@ import com.sevtinge.hyperceiler.common.log.XposedLog
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
 import io.github.lingqiqi5211.ezhooktool.core.findAllMethods
 import io.github.lingqiqi5211.ezhooktool.core.findMethod
-import io.github.lingqiqi5211.ezhooktool.core.loadClass
 import io.github.lingqiqi5211.ezhooktool.core.java.Constructors
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createHook
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createHooks
@@ -46,21 +45,19 @@ class DisableThemeAdNew : BaseHook() {
         }.onFailure {
             XposedLog.e(TAG, it)
         }
-        runCatching {
-            loadClass("com.android.thememanager.basemodule.ad.model.AdInfoResponse").findMethod { name("isAdValid"); paramCount(1) }
+        hookIfClassExists("com.android.thememanager.basemodule.ad.model.AdInfoResponse") { clazz ->
+            clazz.findMethod { name("isAdValid"); paramCount(1) }
                 .createHook {
                     returnConstant(false)
                 }
-        }.onFailure {
-            XposedLog.e(TAG, it)
         }
 
-        removeAds(loadClass("com.android.thememanager.recommend.view.listview.viewholder.SelfFontItemAdViewHolder"))
-        removeAds(loadClass("com.android.thememanager.recommend.view.listview.viewholder.SelfRingtoneItemAdViewHolder"))
+        removeAds("com.android.thememanager.recommend.view.listview.viewholder.SelfFontItemAdViewHolder")
+        removeAds("com.android.thememanager.recommend.view.listview.viewholder.SelfRingtoneItemAdViewHolder")
     }
 
-    private fun removeAds(clazz: Class<*>) {
-        try {
+    private fun removeAds(className: String) {
+        hookIfClassExists(className) { clazz ->
             Constructors.find(clazz).filterByParamCount(2).first().createHook {
                 after {
                     if (it.args[0] != null) {
@@ -71,8 +68,22 @@ class DisableThemeAdNew : BaseHook() {
                     }
                 }
             }
+        }
+    }
+
+    // Not every Theme Manager build ships all of these ad classes, so a missing
+    // class must only skip its own hook instead of aborting the ones after it.
+    private fun hookIfClassExists(className: String, hook: (Class<*>) -> Unit) {
+        val clazz = findClassIfExists(className)
+        if (clazz == null) {
+            XposedLog.w(TAG, packageName, "Skip $className: class not found")
+            return
+        }
+
+        try {
+            hook(clazz)
         } catch (t: Throwable) {
-            XposedLog.e(TAG, this.lpparam.packageName, t)
+            XposedLog.e(TAG, packageName, "Hook Failed in $className: ", t)
         }
     }
 }

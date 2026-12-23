@@ -28,6 +28,8 @@ import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
 
+import java.util.Arrays;
+
 public class ThermalBrightness extends BaseHook {
     public final String displayPowerControllerImpl = "com.android.server.display.DisplayPowerControllerImpl";
     public final String automaticBrightnessControllerImpl = "com.android.server.display.AutomaticBrightnessControllerImpl";
@@ -69,55 +71,9 @@ public class ThermalBrightness extends BaseHook {
             XposedLog.e(TAG, getPackageName(), "No found class: " + e);
         }
 
-        if (isMoreAndroidVersion(36)) {
-            try {
-                findClass(thermalHelper).getDeclaredMethod("updateTemperature");
-                findAndHookMethod(thermalHelper,
-                    "updateTemperature", new IMethodHook() {
-                        @Override
-                        public void before(HookParam param) {
-                            param.setResult(null);
-                        }
-                    }
-                );
-            } catch (NoSuchMethodException e) {
-                XposedLog.e(TAG, getPackageName(), "Don't Have updateTemperature: " + e);
-            } catch (Throwable ne) {
-                XposedLog.e(TAG, getPackageName(), "Class not found: " + ne);
-            }
-        } else {
-            try {
-                findClass(temperatureController).getDeclaredMethod("updateTemperature");
-                findAndHookMethod(temperatureController,
-                    "updateTemperature", new IMethodHook() {
-                        @Override
-                        public void before(HookParam param) {
-                            param.setResult(null);
-                        }
-                    }
-                );
-            } catch (NoSuchMethodException e) {
-                XposedLog.e(TAG, getPackageName(), "Don't Have updateTemperature: " + e);
-            } catch (Throwable ne) {
-                XposedLog.e(TAG, getPackageName(), "Class not found: " + ne);
-            }
-        }
-
-        try {
-            findClass(thermalObserver).getDeclaredMethod("updateTemperature");
-            findAndHookMethod(thermalObserver,
-                "updateTemperature", new IMethodHook() {
-                    @Override
-                    public void before(HookParam param) {
-                        param.setResult(null);
-                    }
-                }
-            );
-        } catch (NoSuchMethodException e) {
-            XposedLog.e(TAG, getPackageName(), "Don't Have updateTemperature: " + e);
-        } catch (Throwable ne) {
-            XposedLog.e(TAG, getPackageName(), "Class not found: " + ne);
-        }
+        // updateTemperature lives in a different class depending on the ROM
+        hookReturnConstant(isMoreAndroidVersion(36) ? thermalHelper : temperatureController, "updateTemperature", null);
+        hookReturnConstant(thermalObserver, "updateTemperature", null);
 
         hookAllMethods("com.android.server.display.DisplayPowerControllerImpl",
             "adjustBrightnessByThermal", new IMethodHook() {
@@ -128,44 +84,33 @@ public class ThermalBrightness extends BaseHook {
             }
         );
 
-        try {
-            findClassIfExists(displayPowerControllerImpl).getDeclaredMethod("updateThermalBrightness", float.class);
-            findAndHookMethod(displayPowerControllerImpl,
-                "updateThermalBrightness", float.class, new IMethodHook() {
-                    @Override
-                    public void before(HookParam param) {
-                        param.setResult(null);
-                    }
-                }
-            );
-        } catch (NoSuchMethodException e) {
-            XposedLog.e(TAG, getPackageName(), "Don't Have updateThermalBrightness: " + e);
+        hookReturnConstant(displayPowerControllerImpl, "updateThermalBrightness", null, float.class);
+        hookReturnConstant(thermalBrightnessController, "updateThermalBrightnessIfNeeded", false);
+        hookReturnConstant(thermalBrightnessController, "updateConditionState", null, int.class);
+    }
+
+    // These classes and methods differ between ROMs, so a missing target must only
+    // skip its own hook instead of aborting the ones after it.
+    private void hookReturnConstant(String className, String methodName, Object result, Class<?>... paramTypes) {
+        Class<?> clazz = findClassIfExists(className);
+        if (clazz == null) {
+            XposedLog.w(TAG, getPackageName(), "Skip " + className + "." + methodName + ": class not found");
+            return;
         }
 
         try {
-            findClassIfExists(thermalBrightnessController).getDeclaredMethod("updateThermalBrightnessIfNeeded");
-            findAndHookMethod(thermalBrightnessController,
-                "updateThermalBrightnessIfNeeded", new IMethodHook() {
-                    @Override
-                    public void before(HookParam param) {
-                        param.setResult(false);
-                    }
-                }
-            );
+            clazz.getDeclaredMethod(methodName, paramTypes);
         } catch (NoSuchMethodException e) {
-            XposedLog.e(TAG, getPackageName(), "Don't Have updateThermalBrightnessIfNeeded: " + e);
+            XposedLog.w(TAG, getPackageName(), "Skip " + className + "." + methodName + ": method not found");
+            return;
         }
 
         try {
-            findClassIfExists(thermalBrightnessController).getDeclaredMethod("updateConditionState", int.class);
-            findAndHookMethod(thermalBrightnessController, "updateConditionState", int.class, new IMethodHook() {
-                @Override
-                public void before(HookParam param) {
-                    param.setResult(null);
-                }
-            });
-        } catch (NoSuchMethodException e) {
-            XposedLog.e(TAG, getPackageName(), "Don't Have updateConditionState: " + e);
+            Object[] args = Arrays.copyOf(paramTypes, paramTypes.length + 1, Object[].class);
+            args[paramTypes.length] = returnConstant(result);
+            findAndHookMethod(clazz, methodName, args);
+        } catch (Throwable t) {
+            XposedLog.e(TAG, getPackageName(), "Hook Failed in " + className + "." + methodName + ": ", t);
         }
     }
 }

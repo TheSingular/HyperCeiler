@@ -441,6 +441,8 @@
     <string name="system_framework_other_thermal_brightness_more">仅限非温控导致的自动降低屏幕亮度</string>
     <string name="system_framework_other_disable_cleaner">禁止自动终止后台应用进程</string>
     <string name="system_framework_other_disable_cleaner_desc">实验性功能，可能导致运行内存占用异常</string>
+    <string name="system_framework_other_disable_autostart_restriction">无视自启动限制</string>
+    <string name="system_framework_other_disable_autostart_restriction_desc">允许所有应用在后台启动（开机、广播、闹钟和服务），即使其“自启动”开关已关闭，且不会改动该开关本身。实验性功能，更多应用会在后台运行，增加耗电和内存占用</string>
     <string name="system_framework_other_disable_thermal_desc">禁止限制刷新率和模糊效果</string>
     <string name="system_framework_other_disable_thermal">禁用温控</string>
     <string name="system_framework_enhance_recents_visibility_desc">使得一些被系统隐藏的卡片可见</string>

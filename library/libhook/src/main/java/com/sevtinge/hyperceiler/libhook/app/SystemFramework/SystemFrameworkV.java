@@ -63,6 +63,7 @@ import com.sevtinge.hyperceiler.libhook.rules.systemframework.others.CleanProces
 import com.sevtinge.hyperceiler.libhook.rules.systemframework.others.CleanShareMenu;
 import com.sevtinge.hyperceiler.libhook.rules.systemframework.others.ClipboardWhitelist;
 import com.sevtinge.hyperceiler.libhook.rules.systemframework.others.DeleteOnPostNotification;
+import com.sevtinge.hyperceiler.libhook.rules.systemframework.others.DisableAutoStartRestriction;
 import com.sevtinge.hyperceiler.libhook.rules.systemframework.others.DisableCleaner;
 import com.sevtinge.hyperceiler.libhook.rules.systemframework.others.DisableGestureMonitor;
 import com.sevtinge.hyperceiler.libhook.rules.systemframework.others.DisableMiuiLite;
@@ -159,6 +160,7 @@ public class SystemFrameworkV extends BaseLoad {
 
         initHook(new ThermalBrightness(), PrefsBridge.getBoolean("system_framework_other_thermal_brightness"));
         initHook(DisableCleaner.INSTANCE, PrefsBridge.getBoolean("system_framework_other_disable_cleaner"));
+        initHook(DisableAutoStartRestriction.INSTANCE, PrefsBridge.getBoolean("system_framework_other_disable_autostart_restriction"));
         initHook(DisableGestureMonitor.INSTANCE, PrefsBridge.getBoolean("system_framework_other_disable_gesture_monitor"));
         initHook(DisableThermal.INSTANCE, PrefsBridge.getBoolean("system_framework_other_disable_thermal"));
         initHook(new DisablePinVerifyPer72h(), PrefsBridge.getBoolean("system_framework_disable_72h_verify"));
