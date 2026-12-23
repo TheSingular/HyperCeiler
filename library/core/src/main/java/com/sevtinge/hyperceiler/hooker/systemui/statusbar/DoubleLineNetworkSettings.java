@@ -18,14 +18,51 @@
 */
 package com.sevtinge.hyperceiler.hooker.systemui.statusbar;
 
+import androidx.annotation.NonNull;
+import androidx.preference.Preference;
+
 import com.sevtinge.hyperceiler.core.R;
 import com.sevtinge.hyperceiler.dashboard.DashboardFragment;
 
-public class DoubleLineNetworkSettings extends DashboardFragment {
+import fan.preference.DropDownPreference;
+
+public class DoubleLineNetworkSettings extends DashboardFragment implements Preference.OnPreferenceChangeListener {
+
+    DropDownPreference mIconTheme;
+    DropDownPreference mIconStyle;
 
     @Override
     public int getPreferenceScreenResId() {
         return R.xml.system_ui_status_bar_doubleline_network;
     }
 
+    @Override
+    public void initPrefs() {
+        mIconTheme = findPreference("prefs_key_system_ui_statusbar_iconmanage_mobile_network_icon_theme");
+        mIconStyle = findPreference("prefs_key_system_ui_status_mobile_network_icon_style");
+
+        int iconTheme = 1;
+        try {
+            iconTheme = Integer.parseInt(getSharedPreferences().getString(mIconTheme.getKey(), "1"));
+        } catch (NumberFormatException ignored) {
+        }
+        setCanBeVisible(iconTheme);
+        mIconTheme.setOnPreferenceChangeListener(this);
+    }
+
+    @Override
+    public boolean onPreferenceChange(@NonNull Preference preference, Object o) {
+        if (preference == mIconTheme) {
+            try {
+                setCanBeVisible(Integer.parseInt((String) o));
+            } catch (NumberFormatException ignored) {
+                setCanBeVisible(1);
+            }
+        }
+        return true;
+    }
+
+    private void setCanBeVisible(int mode) {
+        mIconStyle.setVisible(mode == 2);
+    }
 }

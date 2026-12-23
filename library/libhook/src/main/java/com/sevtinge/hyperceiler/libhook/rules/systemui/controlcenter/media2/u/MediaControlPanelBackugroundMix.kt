@@ -50,6 +50,7 @@ import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createBeforeHook
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getObjectFieldOrNull
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getObjectFieldOrNullAs
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.setObjectField
+import java.lang.ref.WeakReference
 
 
 // from https://github.com/YuKongA/MediaControl-BlurBg/blob/752de17a31d940683648cee7b957d4ff48d381a3/app/src/main/kotlin/top/yukonga/mediaControlBlur/MainHook.kt
@@ -88,13 +89,14 @@ class MediaControlPanelBackgroundMix : BaseHook() {
                     }
                 }
 
-            var mediaControlPanelInstance: Any? = null
+            var mediaControlPanelRef: WeakReference<Any>? = null
+            var playerTwoCircleViewRef: WeakReference<ImageView>? = null
             miuiMediaControlPanel?.findMethod {
                 findOnlyClass()
                 name("bindPlayer")
             }
                 ?.createAfterHook {
-                    mediaControlPanelInstance = it.thisObject
+                    mediaControlPanelRef = WeakReference(it.thisObject)
                     val context =
                         it.thisObject.getObjectFieldOrNullAs<Context>("mContext")
                             ?: return@createAfterHook
@@ -161,6 +163,8 @@ class MediaControlPanelBackgroundMix : BaseHook() {
                 name("onDraw")
             }
                 ?.createBeforeHook {
+                    val view = it.thisObject as ImageView
+                    playerTwoCircleViewRef = WeakReference(view)
                     val context = EzXposed.appContext
 
                     val isBackgroundBlurOpened =
@@ -175,8 +179,8 @@ class MediaControlPanelBackgroundMix : BaseHook() {
                     mPaint2?.alpha = 0
                     it.thisObject.setObjectField("mRadius", 0f)
 
-                    (it.thisObject as ImageView).setMiViewBlurMode(1)
-                    (it.thisObject as ImageView).setBlurRoundRect(
+                    view.setMiViewBlurMode(1)
+                    view.setBlurRoundRect(
                         getNotificationElementRoundRect(context)
                     )
 
@@ -187,69 +191,72 @@ class MediaControlPanelBackgroundMix : BaseHook() {
                     val getLazyClass = callMethod(mStatusBarStateController, "get")
                     val getState = callMethod(getLazyClass, "getState")
 
-                    (it.thisObject as ImageView).apply {
+                    view.apply {
                         getNotificationElementBlendColors(context, getState == 1,
                             isDarkMode()
                         )?.let { iArr ->
                             setMiBackgroundBlendColors(iArr, 1f)
                         }
                     }
+                }
 
-                    statusBarStateControllerImpl?.findMethod {
-                        findOnlyClass()
-                        name("getState")
-                    }
-                        ?.createAfterHook { hookParam1 ->
-                            val getStatusBarState = hookParam1.result as Int
-                            val isInLockScreen = getStatusBarState == 1
-                            val isDarkMode = isDarkMode()
-                            if (lockScreenStatus == null || darkModeStatus == null || lockScreenStatus != isInLockScreen || darkModeStatus != isDarkMode) {                                lockScreenStatus = isInLockScreen
-                                darkModeStatus = isDarkMode
-                                (it.thisObject as ImageView).apply {
-                                    getNotificationElementBlendColors(context, isInLockScreen,
-                                        isDarkMode
-                                    )?.let { iArr ->
-                                        setMiBackgroundBlendColors(iArr, 1f)
-                                    }
-                                }
+            statusBarStateControllerImpl?.findMethod {
+                findOnlyClass()
+                name("getState")
+            }
+                ?.createAfterHook { hookParam1 ->
+                    val getStatusBarState = hookParam1.result as Int
+                    val isInLockScreen = getStatusBarState == 1
+                    val isDarkMode = isDarkMode()
+                    if (lockScreenStatus == null || darkModeStatus == null || lockScreenStatus != isInLockScreen || darkModeStatus != isDarkMode) {
+                        val twoCircleView = playerTwoCircleViewRef?.get() ?: return@createAfterHook
+                        val context = EzXposed.appContext
+                        val isBackgroundBlurOpened =
+                            callStaticMethod(notificationUtil, "isBackgroundBlurOpened", context) as Boolean
+                        lockScreenStatus = isInLockScreen
+                        darkModeStatus = isDarkMode
+                        if (!isBackgroundBlurOpened) return@createAfterHook
 
-                                if (mediaControlPanelInstance != null) {
-                                    val isBackgroundBlurOpened = callStaticMethod(notificationUtil, "isBackgroundBlurOpened", context) as Boolean
-                                    if (isBackgroundBlurOpened) {
-                                        val mMediaViewHolder = mediaControlPanelInstance?.getObjectFieldOrNull("mMediaViewHolder")
-                                        if (mMediaViewHolder != null) {
-                                            val action0 = mMediaViewHolder.getObjectFieldOrNullAs<ImageButton>("action0")
-                                            val action1 = mMediaViewHolder.getObjectFieldOrNullAs<ImageButton>("action1")
-                                            val action2 = mMediaViewHolder.getObjectFieldOrNullAs<ImageButton>("action2")
-                                            val action3 = mMediaViewHolder.getObjectFieldOrNullAs<ImageButton>("action3")
-                                            val action4 = mMediaViewHolder.getObjectFieldOrNullAs<ImageButton>("action4")
-                                            val titleText = mMediaViewHolder.getObjectFieldOrNullAs<TextView>("titleText")
-                                            val artistText = mMediaViewHolder.getObjectFieldOrNullAs<TextView>("artistText")
-                                            val seamlessIcon = mMediaViewHolder.getObjectFieldOrNullAs<ImageView>("seamlessIcon")
-                                            val seekBar = mMediaViewHolder.getObjectFieldOrNullAs<SeekBar>("seekBar")
-                                            val elapsedTimeView = mMediaViewHolder.getObjectFieldOrNullAs<TextView>("elapsedTimeView")
-                                            val totalTimeView = mMediaViewHolder.getObjectFieldOrNullAs<TextView>("totalTimeView")
-                                            val grey = if (isDarkMode()) Color.LTGRAY else Color.DKGRAY
-                                            val color = if (isDarkMode()) Color.WHITE else Color.BLACK
-                                            artistText?.setTextColor(grey)
-                                            elapsedTimeView?.setTextColor(grey)
-                                            totalTimeView?.setTextColor(grey)
-                                            action0?.setColorFilter(color)
-                                            action1?.setColorFilter(color)
-                                            action2?.setColorFilter(color)
-                                            action3?.setColorFilter(color)
-                                            action4?.setColorFilter(color)
-                                            titleText?.setTextColor(color)
-                                            seamlessIcon?.setColorFilter(color)
-                                            seekBar?.progressDrawable?.colorFilter =
-                                                colorFilter(
-                                                    if (isMode) Color.TRANSPARENT else grey
-                                                )
-                                        }
-                                    }
-                                }
+                        twoCircleView.apply {
+                            getNotificationElementBlendColors(context, isInLockScreen, isDarkMode)?.let { iArr ->
+                                setMiBackgroundBlendColors(iArr, 1f)
                             }
                         }
+
+                        val mediaControlPanelInstance = mediaControlPanelRef?.get()
+                        if (mediaControlPanelInstance != null) {
+                            val mMediaViewHolder = mediaControlPanelInstance.getObjectFieldOrNull("mMediaViewHolder")
+                            if (mMediaViewHolder != null) {
+                                val action0 = mMediaViewHolder.getObjectFieldOrNullAs<ImageButton>("action0")
+                                val action1 = mMediaViewHolder.getObjectFieldOrNullAs<ImageButton>("action1")
+                                val action2 = mMediaViewHolder.getObjectFieldOrNullAs<ImageButton>("action2")
+                                val action3 = mMediaViewHolder.getObjectFieldOrNullAs<ImageButton>("action3")
+                                val action4 = mMediaViewHolder.getObjectFieldOrNullAs<ImageButton>("action4")
+                                val titleText = mMediaViewHolder.getObjectFieldOrNullAs<TextView>("titleText")
+                                val artistText = mMediaViewHolder.getObjectFieldOrNullAs<TextView>("artistText")
+                                val seamlessIcon = mMediaViewHolder.getObjectFieldOrNullAs<ImageView>("seamlessIcon")
+                                val seekBar = mMediaViewHolder.getObjectFieldOrNullAs<SeekBar>("seekBar")
+                                val elapsedTimeView = mMediaViewHolder.getObjectFieldOrNullAs<TextView>("elapsedTimeView")
+                                val totalTimeView = mMediaViewHolder.getObjectFieldOrNullAs<TextView>("totalTimeView")
+                                val grey = if (isDarkMode) Color.LTGRAY else Color.DKGRAY
+                                val color = if (isDarkMode) Color.WHITE else Color.BLACK
+                                artistText?.setTextColor(grey)
+                                elapsedTimeView?.setTextColor(grey)
+                                totalTimeView?.setTextColor(grey)
+                                action0?.setColorFilter(color)
+                                action1?.setColorFilter(color)
+                                action2?.setColorFilter(color)
+                                action3?.setColorFilter(color)
+                                action4?.setColorFilter(color)
+                                titleText?.setTextColor(color)
+                                seamlessIcon?.setColorFilter(color)
+                                seekBar?.progressDrawable?.colorFilter = colorFilter(grey)
+                                seekBar?.thumb?.colorFilter = colorFilter(
+                                    if (isMode) Color.TRANSPARENT else grey
+                                )
+                            }
+                        }
+                    }
                 }
 
             playerTwoCircleView?.findMethod {
