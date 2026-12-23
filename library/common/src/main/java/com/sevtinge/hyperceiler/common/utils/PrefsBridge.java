@@ -14,6 +14,7 @@ import com.sevtinge.hyperceiler.common.utils.prefs.PrefsChangeObserver;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
@@ -27,6 +28,7 @@ public class PrefsBridge {
     public static final String REMOTE_PREFS_GROUP = PREFS_NAME + "_remote";
     private static final Set<String> sWarnedHookWrites = Collections.synchronizedSet(new HashSet<>());
     private static final Map<String, Object> sHookCache = new ConcurrentHashMap<>();
+    private static final Object sFrameworkStatusWriteLock = new Object();
 
     // App 进程本地存储句柄
     private static SharedPreferences mPhysicalPrefs;
@@ -68,9 +70,11 @@ public class PrefsBridge {
      * 确保激活状态下，App 端的修改能推送到远程
      */
     public static void setRemotePrefs(SharedPreferences remote) {
-        mRemotePrefs = remote;
-        if (remote != null) {
-            syncPhysicalToRemote();
+        synchronized (sFrameworkStatusWriteLock) {
+            mRemotePrefs = remote;
+            if (remote != null) {
+                syncPhysicalToRemote();
+            }
         }
     }
 
@@ -127,6 +131,17 @@ public class PrefsBridge {
         return (key != null && !key.startsWith("prefs_key_")) ? "prefs_key_" + key : key;
     }
 
+    private static int parseStringInt(@Nullable String value, int def) {
+        if (TextUtils.isEmpty(value)) {
+            return def;
+        }
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException ignored) {
+            return def;
+        }
+    }
+
     // --- 写入方法族 ---
     // 约定：所有写入都应由应用进程发起，再同步到远程。
 
@@ -165,13 +180,70 @@ public class PrefsBridge {
         if (!commitPut(mPhysicalPrefs, rKey, value, "physical")) {
             return;
         }
-        if (mRemotePrefs == null) {
-            return;
+        if (mRemotePrefs != null) {
+            commitPut(mRemotePrefs, rKey, value, "remote");
         }
-        if (!commitPut(mRemotePrefs, rKey, value, "remote")) {
-            return;
-        }
+        // The provider reads the committed physical file. A missing/read-only remote endpoint
+        // must not hide a successful local write from system_server's provider observers.
         notifyPrefChanged(rKey, prefType);
+    }
+
+    /**
+     * Publish the framework gate and the identity checked for that gate as one revision.
+     * Each store receives a single Editor commit; local and remote stores are not a
+     * cross-process transaction. Preserve local-first writes and per-key observer URIs.
+     */
+    public static void putFrameworkStatusByApp(boolean allowHook, String reason, String name,
+                                               String version, long versionCode, int apiVersion,
+                                               String detail) {
+        if (warnAndSkipIfHookWrite("putFrameworkStatus", wrap("framework_api_allow_hook"))) return;
+        synchronized (sFrameworkStatusWriteLock) {
+            if (mPhysicalPrefs == null) {
+                AndroidLog.w(TAG, "Failed to publish framework status because physical prefs are unavailable.");
+                return;
+            }
+            Map<String, ?> before = new HashMap<>(mPhysicalPrefs.getAll());
+            String allowKey = wrap("framework_api_allow_hook");
+            Map<String, Object> values = new LinkedHashMap<>();
+            values.put(allowKey, allowHook);
+            values.put(wrap("framework_check_reason"), reason);
+            values.put(wrap("framework_check_name"), name);
+            values.put(wrap("framework_check_version"), version);
+            values.put(wrap("framework_check_version_code"), versionCode);
+            values.put(wrap("framework_check_api_version"), apiVersion);
+            values.put(wrap("framework_check_detail"), detail);
+            Map<String, PrefType> notifications = new LinkedHashMap<>();
+            for (Map.Entry<String, Object> entry : values.entrySet()) {
+                // The old writer notified the allow bit only when absent or changed.
+                if (entry.getKey().equals(allowKey) && Objects.equals(before.get(allowKey), allowHook)) continue;
+                Object value = entry.getValue() != null ? entry.getValue() : before.get(entry.getKey());
+                notifications.put(entry.getKey(), resolvePrefType(value));
+            }
+            if (!commitFrameworkStatus(mPhysicalPrefs, values, before, "physical")) return;
+            if (mRemotePrefs != null) commitFrameworkStatus(mRemotePrefs, values, null, "remote");
+            for (Map.Entry<String, PrefType> entry : notifications.entrySet()) {
+                notifyPrefChanged(entry.getKey(), entry.getValue());
+            }
+        }
+    }
+
+    private static boolean commitFrameworkStatus(SharedPreferences prefs, Map<String, Object> values,
+                                                 @Nullable Map<String, ?> before, String source) {
+        try {
+            Map<String, ?> existing = before != null ? before : prefs.getAll();
+            SharedPreferences.Editor editor = prefs.edit();
+            for (Map.Entry<String, Object> entry : values.entrySet()) {
+                // libxposed's Editor notifies every put, even unchanged values. Keep the
+                // allow-key listener behavior while repairing a stale remote gate if needed.
+                if (entry.getKey().equals(wrap("framework_api_allow_hook"))
+                    && Objects.equals(existing.get(entry.getKey()), entry.getValue())) continue;
+                performPut(editor, entry.getKey(), entry.getValue());
+            }
+            return commitEditor(editor, source, "publish framework status");
+        } catch (RuntimeException e) {
+            AndroidLog.w(TAG, "Failed to prepare framework status for " + source + " prefs.", e);
+            return false;
+        }
     }
 
     /**
@@ -191,11 +263,8 @@ public class PrefsBridge {
         if (!commitRemove(mPhysicalPrefs, rKey, "physical")) {
             return;
         }
-        if (mRemotePrefs == null) {
-            return;
-        }
-        if (!commitRemove(mRemotePrefs, rKey, "remote")) {
-            return;
+        if (mRemotePrefs != null) {
+            commitRemove(mRemotePrefs, rKey, "remote");
         }
         notifyPrefChanged(rKey, prefType);
     }
@@ -239,14 +308,7 @@ public class PrefsBridge {
      */
     public static int getStringAsInt(String key, int def) {
         String value = getString(key, String.valueOf(def));
-        if (TextUtils.isEmpty(value)) {
-            return def;
-        }
-        try {
-            return Integer.parseInt(value);
-        } catch (NumberFormatException ignored) {
-            return def;
-        }
+        return parseStringInt(value, def);
     }
 
     /**
@@ -255,7 +317,26 @@ public class PrefsBridge {
     public static int getInt(String key, int def) {
         String rKey = wrap(key);
         Object cached = sHookCache.get(rKey);
-        return cached instanceof Integer ? (Integer) cached : requireImpl().getInt(rKey, def);
+        if (cached instanceof Integer intValue) {
+            return intValue;
+        }
+        if (cached instanceof Number numberValue) {
+            return numberValue.intValue();
+        }
+        if (cached instanceof String stringValue) {
+            return parseStringInt(stringValue, def);
+        }
+
+        SharedPreferences prefs = requireImpl();
+        try {
+            return prefs.getInt(rKey, def);
+        } catch (ClassCastException ignored) {
+            try {
+                return parseStringInt(prefs.getString(rKey, null), def);
+            } catch (ClassCastException ignoredAgain) {
+                return def;
+            }
+        }
     }
 
     /**
@@ -410,29 +491,30 @@ public class PrefsBridge {
         if (!commitClear(mPhysicalPrefs, "physical")) {
             return;
         }
-        Map<String, ?> remoteEntries = mRemotePrefs == null ? Collections.emptyMap() : new HashMap<>(mRemotePrefs.getAll());
         clearHookCache();
-        if (mRemotePrefs == null) {
-            return;
-        }
-
-        LinkedHashSet<String> changedKeys = new LinkedHashSet<>();
-        changedKeys.addAll(localEntries.keySet());
+        Map<String, ?> remoteEntries = clearRemotePrefs(mRemotePrefs);
+        LinkedHashSet<String> changedKeys = new LinkedHashSet<>(localEntries.keySet());
         changedKeys.addAll(remoteEntries.keySet());
-        if (!changedKeys.isEmpty()) {
-            SharedPreferences.Editor remoteEdit = mRemotePrefs.edit();
-            for (String key : remoteEntries.keySet()) {
-                remoteEdit.remove(key);
-            }
-            if (!commitEditor(remoteEdit, "remote", "clear remote prefs")) {
-                return;
-            }
-        }
-
         for (String key : changedKeys) {
             Object value = localEntries.containsKey(key) ? localEntries.get(key) : remoteEntries.get(key);
             notifyPrefChanged(key, resolvePrefType(value));
         }
+    }
+
+    private static Map<String, ?> clearRemotePrefs(@Nullable SharedPreferences remote) {
+        if (remote == null) return Collections.emptyMap();
+        try {
+            Map<String, ?> entries = new HashMap<>(remote.getAll());
+            if (entries.isEmpty()) return entries;
+            SharedPreferences.Editor editor = remote.edit();
+            for (String key : entries.keySet()) {
+                editor.remove(key);
+            }
+            if (commitEditor(editor, "remote", "clear remote prefs")) return entries;
+        } catch (RuntimeException e) {
+            AndroidLog.w(TAG, "Failed to prepare clear on remote prefs.", e);
+        }
+        return Collections.emptyMap();
     }
 
     /**

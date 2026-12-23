@@ -72,6 +72,7 @@ public class XposedInitEntry extends XposedModule {
 
     @Override
     public void onSystemServerStarting(@NonNull SystemServerStartingParam lpparam) {
+        initPrefs();
         if (prepareHookLoad("system")) {
             return;
         }
@@ -105,6 +106,7 @@ public class XposedInitEntry extends XposedModule {
     public void onPackageReady(@NonNull PackageReadyParam lpparam) {
         super.onPackageReady(lpparam);
         if (!lpparam.isFirstPackage()) return;
+        initPrefs();
         String packageName = lpparam.getPackageName();
         if (prepareHookLoad(packageName)) {
             return;
@@ -176,7 +178,8 @@ public class XposedInitEntry extends XposedModule {
             if (prefsInited) {
                 return;
             }
-            PrefsBridge.initForHook(getRemotePreferences(PrefsBridge.REMOTE_PREFS_GROUP));
+            PrefsBridge.initForHook(Objects.requireNonNull(
+                getRemotePreferences(PrefsBridge.REMOTE_PREFS_GROUP), "Remote preferences are unavailable"));
             LogStatusManager.syncLogLevelFromPrefs();
             prefsInited = true;
         }

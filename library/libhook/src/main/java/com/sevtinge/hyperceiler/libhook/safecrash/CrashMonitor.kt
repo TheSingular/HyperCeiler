@@ -272,7 +272,9 @@ class CrashMonitor(lpparam: XposedModuleInterface.SystemServerStartingParam) {
                     val info = com.sevtinge.hyperceiler.libhook.base.BaseHook.getObjectField(proc, "info") as? ApplicationInfo
                     val pkgName = info?.packageName ?: return@after
 
-                    XposedLog.e(TAG, "Crash detected: $pkgName, log: $stackTrace")
+                    if (CrashScope.isScopeApp(pkgName)) {
+                        XposedLog.e(TAG, "Crash detected: $pkgName, log: $stackTrace")
+                    }
 
                     handleCrashLogic(mContext, pkgName, timeMillis, crashInfo, longMsg, stackTrace)
                 }

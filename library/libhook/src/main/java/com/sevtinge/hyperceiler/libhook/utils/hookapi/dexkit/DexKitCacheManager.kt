@@ -22,6 +22,7 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.os.Build
 import com.sevtinge.hyperceiler.common.log.XposedLog
+import com.sevtinge.hyperceiler.libhook.utils.api.ContextUtils
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.dexkit.DexKitCacheManager.clearAllCache
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.dexkit.DexKitCacheManager.findMember
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.dexkit.DexKitCacheManager.findMemberList
@@ -222,7 +223,28 @@ internal object DexKitCacheManager {
             bridge?.let { return it }
             val appInfo = currentParam.applicationInfo
             if (!nativeLibLoaded) {
-                System.loadLibrary("dexkit")
+                try {
+                    System.loadLibrary("dexkit")
+                } catch (first: UnsatisfiedLinkError) {
+                    var loaded = false
+                    var fallbackError: Throwable? = null
+                    try {
+                        val systemContext = ContextUtils.getContextNoError(ContextUtils.FlAG_ONLY_ANDROID)
+                        val directory = systemContext?.packageManager
+                            ?.getApplicationInfo("com.sevtinge.hyperceiler", 0)
+                            ?.nativeLibraryDir
+                        if (!directory.isNullOrEmpty()) {
+                            System.load("$directory/libdexkit.so")
+                            loaded = true
+                        }
+                    } catch (second: Throwable) {
+                        second.addSuppressed(first)
+                        fallbackError = second
+                    }
+                    if (!loaded) {
+                        throw fallbackError ?: first
+                    }
+                }
                 val jsonCache = cache ?: createJsonFileCache(appInfo, currentParam).also { cache = it }
                 try {
                     DexKitCacheBridge.init(jsonCache)
