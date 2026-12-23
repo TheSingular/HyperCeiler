@@ -18,6 +18,7 @@
 */
 package com.sevtinge.hyperceiler.libhook.rules.mediaeditor
 
+import com.sevtinge.hyperceiler.common.log.XposedLog
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createHook
@@ -25,20 +26,14 @@ import org.luckypray.dexkit.query.enums.StringMatchType
 import java.lang.reflect.Method
 
 object CustomWatermark : BaseHook() {
+    private var legacyMethod: Method? = null
+    private var newMethod: Method? = null
+
     override fun useDexKit() = true
 
     override fun initDexKit(): Boolean {
-        search
-        searchNew
-        return true
-    }
-    private val name by lazy {
-        PrefsBridge.getString("mediaeditor_custom_watermark", "")
-    }
-
-    // by StarVoyager
-    private val search by lazy<Method> {
-        requiredMember("CustomWatermark") {
+        // by StarVoyager
+        legacyMethod = optionalMember("CustomWatermark") {
             it.findMethod {
                 matcher {
                     addUsingString("K30 Pro Zoom E", StringMatchType.Equals)
@@ -46,13 +41,11 @@ object CustomWatermark : BaseHook() {
                     returnType = "java.lang.String"
                     // paramCount = 2 // 2.0.9.0.6 多了一个 boolean 参数
                 }
-            }.single()
+            }.singleOrNull()
         }
-    }
 
-    private val searchNew by lazy<Method> {
         // 2.2.0.1.6 开始混淆类名和字符串
-        requiredMember("CustomWatermarkNew") {
+        newMethod = optionalMember("CustomWatermarkNew") {
             it.findClass {
                 matcher {
                     addUsingString("check geocode selectable", StringMatchType.Contains)
@@ -63,19 +56,39 @@ object CustomWatermark : BaseHook() {
                     returnType = "java.lang.String"
                     paramCount = 3
                 }
-            }.single()
+            }.singleOrNull()
         }
+        return true
     }
 
     override fun init() {
-        runCatching {
-            search.createHook {
-                returnConstant(name)
+        val legacy = legacyMethod
+        val modern = newMethod
+        if (legacy == null && modern == null) {
+            XposedLog.w(TAG, packageName, "CustomWatermark skipped: neither legacy nor new watermark method matched")
+            return
+        }
+
+        val name = PrefsBridge.getString("mediaeditor_custom_watermark", "")
+        if (legacy != null) {
+            if (modern == null) {
+                legacy.createHook {
+                    returnConstant(name)
+                }
+                return
             }
-        }.onFailure {
-            searchNew.createHook {
-                returnConstant(name)
-            }
+            val hookedLegacy = runCatching {
+                legacy.createHook {
+                    returnConstant(name)
+                }
+            }.onFailure { t ->
+                XposedLog.w(TAG, packageName, "Legacy CustomWatermark hook failed, trying new fallback", t)
+            }.isSuccess
+            if (hookedLegacy) return
+        }
+
+        modern?.createHook {
+            returnConstant(name)
         }
 
         /*SystemProperties.findAllMethods { paramCount(2); parameterTypes(String::class.java, String::class.java); }.createHooks {
