@@ -18,6 +18,7 @@
  */
 package com.sevtinge.hyperceiler.log;
 
+import android.app.Activity;
 import android.content.Context;
 import android.os.Bundle;
 import android.view.LayoutInflater;
@@ -166,6 +167,7 @@ public class LogListFragment extends Fragment {
         }
 
         final Context context = getContext();
+        final Context appContext = context != null ? context.getApplicationContext() : null;
         final String module = mModule == 0 ? "App" : "Xposed";
         final String keyword = mCurrentKeyword;
         final String level = mCurrentLevel;
@@ -176,12 +178,12 @@ public class LogListFragment extends Fragment {
             boolean hasRootPermission;
             if (mModule == 1 || syncBeforeQuery) {
                 hasRootPermission = LogSyncDiagnostics.checkRoot(LogRepository.getInstance().getDao());
-                if (syncBeforeQuery && context != null) {
+                if (syncBeforeQuery && appContext != null) {
                     // The loader persists denied Root access too; never silently skip collection.
-                    XposedLogLoader.syncLogsToDatabaseSync(context.getApplicationContext());
+                    XposedLogLoader.syncLogsToDatabaseSync(appContext);
                     // LoggerHealthChecker reads the copied LSPosed files: check only
                     // after the first import, not before it on direct viewer launches.
-                    LogManager.startHealthCheck(context.getApplicationContext(), null);
+                    LogManager.startHealthCheck(appContext, null);
                 }
             } else {
                 hasRootPermission = false;
@@ -193,8 +195,12 @@ public class LogListFragment extends Fragment {
                 ? !dao.queryLogs(module, LogLevelFilter.ALL.getValue(), ALL_TAG_VALUE, "").isEmpty()
                 : !logs.isEmpty();
 
-            if (getActivity() != null) {
-                getActivity().runOnUiThread(() -> {
+            Activity activity = getActivity();
+            if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+                activity.runOnUiThread(() -> {
+                    if (!isAdded() || getView() == null || activity.isFinishing() || activity.isDestroyed()) {
+                        return;
+                    }
                     mHasRootPermission = hasRootPermission;
                     mHasAnyModuleLogs = hasAnyModuleLogs;
                     mAdapter.updateData(logs, keyword);
@@ -208,10 +214,11 @@ public class LogListFragment extends Fragment {
     }
 
     private void showLogDetail(LogEntry entry) {
-        if (getActivity() == null) {
+        Activity activity = getActivity();
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
             return;
         }
-        LogDetailBottomSheet detailBottomSheet = new LogDetailBottomSheet(requireActivity());
+        LogDetailBottomSheet detailBottomSheet = new LogDetailBottomSheet(activity);
         detailBottomSheet.showRecord(entry);
     }
 

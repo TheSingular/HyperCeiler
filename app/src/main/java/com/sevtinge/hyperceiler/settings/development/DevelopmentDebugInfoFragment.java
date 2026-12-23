@@ -18,6 +18,8 @@
  */
 package com.sevtinge.hyperceiler.settings.development;
 
+import android.content.Context;
+
 import androidx.preference.Preference;
 
 import com.sevtinge.hyperceiler.R;
@@ -58,6 +60,12 @@ public class DevelopmentDebugInfoFragment extends SettingsPreferenceFragment {
             return;
         }
 
+        Context context = getContext();
+        if (context == null) {
+            return;
+        }
+        Context appContext = context.getApplicationContext();
+
         if (mExecutor == null) {
             mExecutor = Executors.newSingleThreadExecutor(r -> {
                 Thread t = new Thread(r, "HyperCeiler-DebugInfo-Worker");
@@ -72,25 +80,21 @@ public class DevelopmentDebugInfoFragment extends SettingsPreferenceFragment {
 
         mFuture = mExecutor.submit(() -> {
             try {
-                final String info = DeviceInfoBuilder.build(requireContext());
+                final String info = DeviceInfoBuilder.build(appContext);
                 mCachedDebugInfo = info;
-                if (isAdded() && getActivity() != null) {
-                    getActivity().runOnUiThread(() -> {
-                        if (mDebugInfo != null) {
-                            mDebugInfo.setTitle(info);
-                        }
-                    });
-                }
+                runOnUiThreadIfAlive(() -> {
+                    if (mDebugInfo != null) {
+                        mDebugInfo.setTitle(info);
+                    }
+                });
             } catch (Exception e) {
                 String fallback = "Failed to load debug info";
                 mCachedDebugInfo = fallback;
-                if (isAdded() && getActivity() != null) {
-                    getActivity().runOnUiThread(() -> {
-                        if (mDebugInfo != null) {
-                            mDebugInfo.setTitle(fallback);
-                        }
-                    });
-                }
+                runOnUiThreadIfAlive(() -> {
+                    if (mDebugInfo != null) {
+                        mDebugInfo.setTitle(fallback);
+                    }
+                });
             }
         });
     }

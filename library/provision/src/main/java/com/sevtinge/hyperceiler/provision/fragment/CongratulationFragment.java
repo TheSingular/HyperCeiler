@@ -18,11 +18,13 @@
  */
 package com.sevtinge.hyperceiler.provision.fragment;
 
+import android.app.Activity;
 import android.app.ActivityOptions;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.Looper;
 import com.sevtinge.hyperceiler.common.log.ModuleLog;
 import android.view.View;
 import android.widget.ImageView;
@@ -75,7 +77,7 @@ public class CongratulationFragment extends BaseFragment implements IOnFocusList
 
     private GlowController mGlowController;
 
-    private final Handler mHandler = new Handler();
+    private final Handler mHandler = new Handler(Looper.getMainLooper());
 
     @Override
     protected int getLayoutId() {
@@ -179,6 +181,9 @@ public class CongratulationFragment extends BaseFragment implements IOnFocusList
 
     private void displayOSLogoDelay() {
         mContentView.postDelayed(() -> {
+            if (!isAdded() || getView() == null) {
+                return;
+            }
             if (mLogoImageWrapper != null) {
                 startLogoAnim(mLogoImageWrapper);
                 mLogoImageWrapper.setVisibility(View.VISIBLE);
@@ -203,7 +208,14 @@ public class CongratulationFragment extends BaseFragment implements IOnFocusList
     }
 
     private void refreshCompletedView() {
-        requireActivity().runOnUiThread(() -> {
+        Activity activity = getActivity();
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            if (!isAdded() || getView() == null || activity.isFinishing() || activity.isDestroyed()) {
+                return;
+            }
             if (mSystemStateText != null) {
                 mSystemStateText.setText(R.string.provision_system_complete);
             }
@@ -300,6 +312,9 @@ public class CongratulationFragment extends BaseFragment implements IOnFocusList
         super.onResume();
         ModuleLog.d("ProvisionCongratulationActivity", "onResume");
         mHandler.postDelayed(() -> {
+            if (!isAdded() || getView() == null) {
+                return;
+            }
             if (isFirstBoot) {
                 startAnim();
             }
@@ -329,8 +344,17 @@ public class CongratulationFragment extends BaseFragment implements IOnFocusList
             mGlowController.stop();
         }
         if (isComplete) {
-            requireActivity().finish();
+            Activity activity = getActivity();
+            if (activity != null && !activity.isFinishing()) {
+                activity.finish();
+            }
         }
+    }
+
+    @Override
+    public void onDestroyView() {
+        super.onDestroyView();
+        mHandler.removeCallbacksAndMessages(null);
     }
 
     private void startHome() {
