@@ -18,47 +18,27 @@
 */
 package com.sevtinge.hyperceiler.libhook.rules.home;
 
-import android.content.Context;
-
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge;
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
-import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 import com.sevtinge.hyperceiler.libhook.utils.api.DisplayUtils;
 
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
+import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
 public class WidgetCornerRadius extends BaseHook {
 
-    Context mContext;
-
     @Override
     public void init() {
-
-        hookAllConstructors("com.miui.home.launcher.maml.MaMlHostView", new IMethodHook() {
-                @Override
-                public void before(HookParam param) {
-                mContext = (Context) param.getArgs()[0];
-            }
-        });
-
         hookAllMethods("com.miui.home.launcher.maml.MaMlHostView", "computeRoundedCornerRadius", new IMethodHook() {
-                @Override
-                public void before(HookParam param) {
+            @Override
+            public void before(HookParam param) {
                 param.setResult((float) DisplayUtils.dp2px(PrefsBridge.getInt("home_widget_corner_radius", 0)));
             }
         });
 
-
-        hookAllConstructors("com.miui.home.launcher.LauncherAppWidgetHostView", new IMethodHook() {
-                @Override
-                public void before(HookParam param) {
-                mContext = (Context) param.getArgs()[0];
-            }
-        });
-
         hookAllMethods("com.miui.home.launcher.LauncherAppWidgetHostView", "computeRoundedCornerRadius", new IMethodHook() {
-                @Override
-                public void before(HookParam param) {
+            @Override
+            public void before(HookParam param) {
                 param.setResult((float) DisplayUtils.dp2px(PrefsBridge.getInt("home_widget_corner_radius", 0)));
             }
         });

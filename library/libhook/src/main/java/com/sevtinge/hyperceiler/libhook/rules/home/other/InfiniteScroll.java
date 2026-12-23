@@ -19,9 +19,11 @@
 package com.sevtinge.hyperceiler.libhook.rules.home.other;
 
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
-import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
+
+import java.util.Objects;
 
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
+import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
 public class InfiniteScroll extends BaseHook {
 
@@ -31,10 +33,11 @@ public class InfiniteScroll extends BaseHook {
         findAndHookMethod("com.miui.home.launcher.ScreenView", "getSnapToScreenIndex", int.class, int.class, int.class, new IMethodHook() {
             @Override
             public void after(HookParam param) {
-                if (param.getArgs()[0] != param.getResult()) return;
+                if (!Objects.equals(param.getArgs()[0], param.getResult())) return;
                 int screenCount = (int) callMethod(param.getThisObject(), "getScreenCount");
+                if (screenCount <= 1) return;
                 if ((int) param.getArgs()[2] == -1 && (int) param.getArgs()[0] == 0)
-                    param.setResult(screenCount);
+                    param.setResult(screenCount - 1);
                 else if ((int) param.getArgs()[2] == 1 && (int) param.getArgs()[0] == screenCount - 1)
                     param.setResult(0);
             }
@@ -47,8 +50,9 @@ public class InfiniteScroll extends BaseHook {
                 int mCurrentScreenIndex = com.sevtinge.hyperceiler.libhook.base.BaseHook.getIntField(param.getThisObject(), getPackageName().equals("com.miui.home") ? "mCurrentScreenIndex" : "mCurrentScreen");
                 if (mCurrentScreenIndex != index) return;
                 int screenCount = (int) callMethod(param.getThisObject(), "getScreenCount");
+                if (screenCount <= 1) return;
                 if (index == 0) {
-                    param.setResult(screenCount);
+                    param.setResult(screenCount - 1);
                 } else if (index == screenCount - 1) {
                     param.setResult(0);
                 }
