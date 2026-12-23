@@ -47,6 +47,7 @@ public class QSColor extends BaseHook {
         String TAG = "QSColor";
         load();
         if (small) {
+            Class<?> qsTileItemIconView = findClassIfExists("miui.systemui.controlcenter.qs.tileview.QSTileItemIconView", classLoader);
             // Avoid clobbering shared qs_icon_enabled_color when big-tile custom color is also enabled.
             if (!big) {
                 try {
@@ -65,16 +66,28 @@ public class QSColor extends BaseHook {
                     });
                 }
             }
-            try {
-                hookAllMethods("miui.systemui.controlcenter.qs.tileview.QSTileItemIconView", classLoader, "setIcon", new IMethodHook() {
+            if (qsTileItemIconView != null) {
+                IMethodHook applySmallIconColor = new IMethodHook() {
                     @Override
-                    public void before(HookParam param) {
-                        if (findFieldIfExists(param.getThisObject().getClass(), "iconColor") != null) {
-                            setObjectField(param.getThisObject(), "iconColor", color);
-                        }
+                    public void after(HookParam param) {
+                        setIconColorIfExists(param.getThisObject(), color);
                     }
-                });
-            } catch (Throwable ignore) {}
+                };
+                try {
+                    hookAllConstructors(qsTileItemIconView, applySmallIconColor);
+                } catch (Throwable ignore) {}
+                try {
+                    hookAllMethods(qsTileItemIconView, "updateResources", applySmallIconColor);
+                } catch (Throwable ignore) {}
+                try {
+                    hookAllMethods(qsTileItemIconView, "updateIcon", new IMethodHook() {
+                        @Override
+                        public void before(HookParam param) {
+                            setIconColorIfExists(param.getThisObject(), color);
+                        }
+                    });
+                } catch (Throwable ignore) {}
+            }
 
             // from YunZiA
             com.sevtinge.hyperceiler.libhook.base.BaseHook.findAndHookMethod("miui.systemui.controlcenter.qs.tileview.QSTileItemIconView", classLoader, "getActiveBackgroundDrawable", "com.android.systemui.plugins.qs.QSTile$State", new IMethodHook() {
@@ -87,19 +100,10 @@ public class QSColor extends BaseHook {
                     }
                 }
             });
-
-            // @deprecated 16.0.4.83.0
-            try {
-                com.sevtinge.hyperceiler.libhook.base.BaseHook.findAndHookMethod("miui.systemui.controlcenter.qs.tileview.QSTileItemIconView", classLoader, "updateIcon", "com.android.systemui.plugins.qs.QSTile$State", boolean.class, boolean.class, new IMethodHook() {
-                    @Override
-                    public void before(HookParam param) {
-                        com.sevtinge.hyperceiler.libhook.base.BaseHook.setObjectField(param.getThisObject(), "iconColor", color);
-                    }
-                });
-            } catch (Throwable ignore) {}
         }
 
         if (big) {
+            Class<?> qsCardItemIconView = findClassIfExists("miui.systemui.controlcenter.qs.tileview.QSCardItemIconView", classLoader);
             if (!small) {
                 findAndHookConstructor("miui.systemui.controlcenter.qs.tileview.QSCardItemIconView", classLoader, Context.class, Context.class, AttributeSet.class, new IMethodHook() {
                     @Override
@@ -107,6 +111,28 @@ public class QSColor extends BaseHook {
                         setObjectReplacement("miui.systemui.plugin", "color", "qs_icon_enabled_color", bigColor);
                     }
                 });
+            }
+            if (qsCardItemIconView != null) {
+                IMethodHook applyBigIconColor = new IMethodHook() {
+                    @Override
+                    public void after(HookParam param) {
+                        setIconColorIfExists(param.getThisObject(), bigColor);
+                    }
+                };
+                try {
+                    hookAllConstructors(qsCardItemIconView, applyBigIconColor);
+                } catch (Throwable ignore) {}
+                try {
+                    hookAllMethods(qsCardItemIconView, "updateResources", applyBigIconColor);
+                } catch (Throwable ignore) {}
+                try {
+                    hookAllMethods(qsCardItemIconView, "setIcon", new IMethodHook() {
+                        @Override
+                        public void before(HookParam param) {
+                            setIconColorIfExists(param.getThisObject(), bigColor);
+                        }
+                    });
+                } catch (Throwable ignore) {}
             }
 
             findAndHookConstructor("miui.systemui.controlcenter.qs.tileview.QSCardItemView", classLoader, Context.class, AttributeSet.class, new IMethodHook() {
@@ -176,16 +202,13 @@ public class QSColor extends BaseHook {
                     }
                 }
             });
+        }
+    }
 
-            // @deprecated unknown version
-            try {
-                com.sevtinge.hyperceiler.libhook.base.BaseHook.findAndHookMethod("miui.systemui.controlcenter.qs.tileview.QSCardItemIconView", classLoader, "setIcon", "com.android.systemui.plugins.qs.QSTile$State", boolean.class, new IMethodHook() {
-                    @Override
-                    public void before(HookParam param) {
-                        com.sevtinge.hyperceiler.libhook.base.BaseHook.setObjectField(param.getThisObject(), "iconColor", bigColor);
-                    }
-                });
-            } catch (Throwable ignore) {}
+    private static void setIconColorIfExists(Object target, int targetColor) {
+        if (target == null) return;
+        if (findFieldIfExists(target.getClass(), "iconColor") != null) {
+            setIntField(target, "iconColor", targetColor);
         }
     }
 
