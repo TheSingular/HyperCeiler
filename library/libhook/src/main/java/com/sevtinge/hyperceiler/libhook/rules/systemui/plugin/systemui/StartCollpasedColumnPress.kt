@@ -39,6 +39,7 @@ import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createBeforeHook
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -46,6 +47,7 @@ object StartCollpasedColumnPress {
     private const val TAG = "StartCollpasedColumnPress"
 
     private const val EXPAND_TOUCH_LAMBDA_PREFIX = "lambda\$processExpandTouch\$"
+    private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     fun initLoaderHook(classLoader: ClassLoader) {
         val miuiVolumeDialogView by lazy {
@@ -113,7 +115,8 @@ object StartCollpasedColumnPress {
                     when (motionEvent.action) {
                         MotionEvent.ACTION_DOWN -> {
                             if ( !volumePanelViewController.getBooleanField("mExpanded") ){
-                                longPressJob = CoroutineScope(Dispatchers.Main).launch {
+                                longPressJob?.cancel()
+                                longPressJob = mainScope.launch {
                                     mVolumeView.startScaleAnimation()
                                     delay(300)
                                     val mMoveY = it.thisObject.getFloatField("mMoveY")

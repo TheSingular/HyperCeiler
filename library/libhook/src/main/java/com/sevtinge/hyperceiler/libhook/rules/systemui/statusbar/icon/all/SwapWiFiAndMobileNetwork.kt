@@ -54,21 +54,25 @@ object SwapWiFiAndMobileNetwork : BaseHook() {
             .beforeHookConstructor(Array<String>::class.java) { param ->
                 val isRightController =
                     "StatusBarIconList" == param.thisObject.javaClass.simpleName
-                val allStatusIcons: ArrayList<Any?> = ArrayList((param.args[0] as Array<*>).toList())
+                val slots = param.args[0] as? Array<*> ?: return@beforeHookConstructor
+                val allStatusIcons: ArrayList<Any?> = ArrayList(slots.toList())
                 if (isRightController) {
-                    var startIndex = allStatusIcons.indexOf("mobile")
-                    val endIndex = allStatusIcons.indexOf("demo_wifi") + 1
-                    val removedIcons = allStatusIcons.subList(startIndex, endIndex)
-                    val mSignalRelatedIcons = ArrayList(listOf(*mSignalIcons))
+                    val mobileIdx = allStatusIcons.indexOf("mobile")
+                    val wifiIdx = allStatusIcons.indexOf("demo_wifi")
+                    if (mobileIdx >= 0 && wifiIdx >= 0 && mobileIdx <= wifiIdx) {
+                        val removedIcons = allStatusIcons.subList(mobileIdx, wifiIdx + 1)
+                        val mSignalRelatedIcons = ArrayList(listOf(*mSignalIcons))
 
-                    removedIcons.clear()
-                    startIndex = if (isHyperOSVersion(3f)) {
-                        maxOf(allStatusIcons.indexOf("network_speed"), allStatusIcons.indexOf("hd"))
-                    } else {
-                        allStatusIcons.indexOf("hd")
+                        removedIcons.clear()
+                        val startIndex = if (isHyperOSVersion(3f)) {
+                            maxOf(allStatusIcons.indexOf("network_speed"), allStatusIcons.indexOf("hd"))
+                        } else {
+                            allStatusIcons.indexOf("hd")
+                        }
+                        val insertIdx = if (startIndex >= 0) startIndex + 1 else mobileIdx.coerceAtMost(allStatusIcons.size)
+                        allStatusIcons.addAll(insertIdx, mSignalRelatedIcons)
+                        param.args[0] = allStatusIcons.map { it as String }.toTypedArray()
                     }
-                    allStatusIcons.addAll(startIndex + 1, mSignalRelatedIcons)
-                    param.args[0] = allStatusIcons.map { it as String }.toTypedArray()
                 }
             }
     }

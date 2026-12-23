@@ -39,20 +39,24 @@ public class MiuiAppNoOverScroll extends BaseHook {
         try {
             if (mSpringBackCls != null) {
                 final Field springBackField = findAccessibleField(mSpringBackCls, "mSpringBackEnable");
-                hookAllConstructors(mSpringBackCls, new IMethodHook() {
-                    @Override
-                    public void after(HookParam param) {
-                        disableSpringBack(param.getThisObject(), springBackField);
-                    }
-                });
+                if (springBackField != null) {
+                    hookAllConstructors(mSpringBackCls, new IMethodHook() {
+                        @Override
+                        public void after(HookParam param) {
+                            disableSpringBack(param.getThisObject(), springBackField);
+                        }
+                    });
+                }
 
-                findAndHookMethod(mSpringBackCls, "setSpringBackEnable", boolean.class, new IMethodHook() {
-                    @Override
-                    public void before(HookParam param) {
-                        disableSpringBack(param.getThisObject(), springBackField);
-                        param.getArgs()[0] = false;
-                    }
-                });
+                if (findMethodExactIfExists(mSpringBackCls, "setSpringBackEnable", boolean.class) != null) {
+                    findAndHookMethod(mSpringBackCls, "setSpringBackEnable", boolean.class, new IMethodHook() {
+                        @Override
+                        public void before(HookParam param) {
+                            disableSpringBack(param.getThisObject(), springBackField);
+                            param.getArgs()[0] = false;
+                        }
+                    });
+                }
             }
 
             if (mRemixRvCls != null) {
@@ -64,16 +68,18 @@ public class MiuiAppNoOverScroll extends BaseHook {
                         disableSpringBack(param.getThisObject(), remixSpringBackField);
                     }
                 });
-                findAndHookMethod(mRemixRvCls, "setSpringEnabled", boolean.class, new IMethodHook() {
-                    @Override
-                    public void before(HookParam param) {
-                        disableSpringBack(param.getThisObject(), remixSpringBackField);
-                        param.getArgs()[0] = false;
-                    }
-                });
+                if (findMethodExactIfExists(mRemixRvCls, "setSpringEnabled", boolean.class) != null) {
+                    findAndHookMethod(mRemixRvCls, "setSpringEnabled", boolean.class, new IMethodHook() {
+                        @Override
+                        public void before(HookParam param) {
+                            disableSpringBack(param.getThisObject(), remixSpringBackField);
+                            param.getArgs()[0] = false;
+                        }
+                    });
+                }
             }
-        } catch (Exception e) {
-            XposedLog.e(TAG, "TAG" + getPackageName(), e);
+        } catch (Throwable e) {
+            XposedLog.e(TAG, getPackageName(), "MiuiAppNoOverScroll init failed", e);
         }
     }
 
@@ -89,10 +95,8 @@ public class MiuiAppNoOverScroll extends BaseHook {
         if (cachedField != null) {
             try {
                 cachedField.setBoolean(target, false);
-                return;
             } catch (IllegalAccessException ignored) {
             }
         }
-        com.sevtinge.hyperceiler.libhook.base.BaseHook.setBooleanField(target, "mSpringBackEnable", false);
     }
 }

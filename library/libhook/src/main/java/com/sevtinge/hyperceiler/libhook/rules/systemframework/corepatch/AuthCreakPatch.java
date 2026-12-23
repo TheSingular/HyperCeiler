@@ -97,7 +97,7 @@ public class AuthCreakPatch extends CorePatchHelper {
             findAndHookMethod(apkSigningBlockClass, "parseVerityDigestAndVerifySourceLength", byte[].class, long.class, signatureInfoClass, new IMethodHook() {
                 @Override
                 public void before(HookParam param) {
-                    if (CorePatchHelper.isFeatureEnabled(CorePatchHelper.PREF_AUTH_CREAK, false)) {
+                    if (CorePatchHelper.isFeatureEnabled(CorePatchHelper.PREF_AUTH_CREAK, true)) {
                         param.setResult(Arrays.copyOfRange((byte[]) param.getArgs()[0], 0, 32));
                     }
                 }
@@ -106,7 +106,7 @@ public class AuthCreakPatch extends CorePatchHelper {
             findAndHookMethod(apkSigningBlockClass, "verifyIntegrityForVerityBasedAlgorithm", byte[].class, RandomAccessFile.class, signatureInfoClass, new IMethodHook() {
                 @Override
                 public void before(HookParam param) {
-                    if (CorePatchHelper.isFeatureEnabled(CorePatchHelper.PREF_AUTH_CREAK, false)) {
+                    if (CorePatchHelper.isFeatureEnabled(CorePatchHelper.PREF_AUTH_CREAK, true)) {
                         param.setResult(null);
                     }
                 }
@@ -154,8 +154,6 @@ public class AuthCreakPatch extends CorePatchHelper {
             Field error = findField(packageParserException, "error");
             error.setAccessible(true);
             Class<?> parseResult = findClassIfExists("android.content.pm.parsing.result.ParseResult", lpparam.getClassLoader());
-            Object[] signingDetailsArgs = new Object[2];
-            signingDetailsArgs[1] = 1;
 
             hookAllMethods("android.util.apk.ApkSignatureVerifier", lpparam.getClassLoader(), "verifyV1Signature", new IMethodHook() {
                 public void after(HookParam methodHookParam) {
@@ -211,7 +209,10 @@ public class AuthCreakPatch extends CorePatchHelper {
                                     }
                                 } catch (Throwable ignored) {
                                 }
-                                signingDetailsArgs[0] = Objects.requireNonNullElseGet(lastSigs, () -> new Signature[]{new Signature(SIGNATURE)});
+                                Object[] signingDetailsArgs = new Object[]{
+                                    Objects.requireNonNullElseGet(lastSigs, () -> new Signature[]{new Signature(SIGNATURE)}),
+                                    1
+                                };
                                 Object newInstance = findConstructorExact.newInstance(signingDetailsArgs);
 
                                 // 修复 java.lang.ClassCastException: Cannot cast android.content.pm.PackageParser$SigningDetails to android.util.apk.ApkSignatureVerifier$SigningDetailsWithDigests

@@ -24,29 +24,7 @@ public class DigestCreakPatch extends CorePatchHelper {
     private final String TAG = "DigestCreak/UsePreSignPatch";
 
     public void init(PackageTarget lpparam) {
-        // Android 14+
-        try {
-            findAndHookMethod("com.android.server.pm.InstallPackageHelper", lpparam.getClassLoader(),
-                "doesSignatureMatchForPermissions", String.class,
-                "com.android.internal.pm.parsing.pkg.ParsedPackage", int.class, new IMethodHook() {
-                    @Override
-                    public void after(HookParam param) {
-                        if (CorePatchHelper.isUsePreSignatureEnabled()) {
-                            //If we decide to crack this then at least make sure they are same apks, avoid another one that tries to impersonate.
-                            if (param.getResult().equals(false)) {
-                                String pPname = (String) com.sevtinge.hyperceiler.libhook.base.BaseHook.callMethod(param.getArgs()[1], "getPackageName");
-                                if (pPname.contentEquals((String) param.getArgs()[0])) {
-                                    param.setResult(true);
-                                }
-                            }
-                        }
-                    }
-                });
-        } catch (Throwable t) {
-            XposedLog.e(TAG, "system", "Android 14+ hook failed, crash: " + t);
-        }
-
-        // Android 13+
+        // Android 13+ (covers SDK 33, 34, and 35+ via getParsedPackage without duplicate registration)
         try {
             Class<?> signingDetails = getSigningDetails(lpparam.getClassLoader());
             // New package has a different signature
@@ -66,23 +44,25 @@ public class DigestCreakPatch extends CorePatchHelper {
                 }
             });
 
-            Class<?> ParsedPackage = getParsedPackage(lpparam.getClassLoader());
-            findAndHookMethod("com.android.server.pm.InstallPackageHelper", lpparam.getClassLoader(),
-                "doesSignatureMatchForPermissions", String.class,
-                ParsedPackage, int.class, new IMethodHook() {
-                    @Override
-                    public void after(HookParam param) {
-                        if (CorePatchHelper.isUsePreSignatureEnabled()) {
-                            //If we decide to crack this then at least make sure they are same apks, avoid another one that tries to impersonate.
-                            if (param.getResult().equals(false)) {
-                                String pPname = (String) com.sevtinge.hyperceiler.libhook.base.BaseHook.callMethod(param.getArgs()[1], "getPackageName");
-                                if (pPname.contentEquals((String) param.getArgs()[0])) {
-                                    param.setResult(true);
+            Class<?> parsedPackage = getParsedPackage(lpparam.getClassLoader());
+            if (parsedPackage != null) {
+                findAndHookMethod("com.android.server.pm.InstallPackageHelper", lpparam.getClassLoader(),
+                    "doesSignatureMatchForPermissions", String.class,
+                    parsedPackage, int.class, new IMethodHook() {
+                        @Override
+                        public void after(HookParam param) {
+                            if (CorePatchHelper.isUsePreSignatureEnabled()) {
+                                //If we decide to crack this then at least make sure they are same apks, avoid another one that tries to impersonate.
+                                if (Boolean.FALSE.equals(param.getResult())) {
+                                    String pPname = (String) com.sevtinge.hyperceiler.libhook.base.BaseHook.callMethod(param.getArgs()[1], "getPackageName");
+                                    if (pPname != null && param.getArgs()[0] instanceof String targetPkg && pPname.contentEquals(targetPkg)) {
+                                        param.setResult(true);
+                                    }
                                 }
                             }
                         }
-                    }
-                });
+                    });
+            }
         } catch (Throwable t) {
             XposedLog.e(TAG, "system", "Android 13+ hook failed, crash: " + t);
         }
@@ -101,9 +81,9 @@ public class DigestCreakPatch extends CorePatchHelper {
                             public void after(HookParam param) {
                                 if (CorePatchHelper.isUsePreSignatureEnabled()) {
                                     //If we decide to crack this then at least make sure they are same apks, avoid another one that tries to impersonate.
-                                    if (param.getResult().equals(false)) {
+                                    if (Boolean.FALSE.equals(param.getResult())) {
                                         String pPname = (String) com.sevtinge.hyperceiler.libhook.base.BaseHook.callMethod(param.getArgs()[1], "getPackageName");
-                                        if (pPname.contentEquals((String) param.getArgs()[0])) {
+                                        if (pPname != null && param.getArgs()[0] instanceof String targetPkg && pPname.contentEquals(targetPkg)) {
                                             param.setResult(true);
                                         }
                                     }
@@ -172,7 +152,7 @@ public class DigestCreakPatch extends CorePatchHelper {
         try {
             var keySetManagerClass = findClass("com.android.server.pm.KeySetManagerService", lpparam.getClassLoader());
             if (keySetManagerClass != null) {
-                var shouldBypass = new ThreadLocal<Boolean>();
+                var shouldBypass = ThreadLocal.withInitial(() -> Boolean.FALSE);
                 hookAllMethods(keySetManagerClass, "shouldCheckUpgradeKeySetLocked", new IMethodHook() {
                     @Override
                     public void after(HookParam param) {
@@ -185,17 +165,17 @@ public class DigestCreakPatch extends CorePatchHelper {
                         // 16: InstallPackageHelper#preparePackage
                         // https://cs.android.com/android/platform/superproject/+/android-16.0.0_r2:frameworks/base/services/core/java/com/android/server/pm/InstallPackageHelper.java;l=1459;drc=d14620262929e39a409b55d11cb542c1d1c4d2f6
                         if (CorePatchHelper.isFeatureEnabled(CorePatchHelper.PREF_DIGEST_CREAK, true) && Arrays.stream(Thread.currentThread().getStackTrace()).anyMatch((o) -> o.getMethodName().startsWith("preparePackage"))) {
-                            shouldBypass.set(true);
+                            shouldBypass.set(Boolean.TRUE);
                             param.setResult(true);
                         } else {
-                            shouldBypass.set(false);
+                            shouldBypass.set(Boolean.FALSE);
                         }
                     }
                 });
                 hookAllMethods(keySetManagerClass, "checkUpgradeKeySetLocked", new IMethodHook() {
                     @Override
                     public void after(HookParam param) {
-                        if (CorePatchHelper.isFeatureEnabled(CorePatchHelper.PREF_DIGEST_CREAK, true) && shouldBypass.get()) {
+                        if (CorePatchHelper.isFeatureEnabled(CorePatchHelper.PREF_DIGEST_CREAK, true) && Boolean.TRUE.equals(shouldBypass.get())) {
                             param.setResult(true);
                         }
                     }

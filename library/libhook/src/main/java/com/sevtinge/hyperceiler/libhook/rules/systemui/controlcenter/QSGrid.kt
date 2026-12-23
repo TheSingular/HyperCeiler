@@ -23,14 +23,18 @@ import android.view.ViewGroup
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
 import io.github.lingqiqi5211.ezhooktool.core.findMethod
-import io.github.lingqiqi5211.ezhooktool.xposed.dsl.setObjectField
 import io.github.lingqiqi5211.ezhooktool.core.loadClass
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createAfterHook
+import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getObjectFieldOrNullAs
+import io.github.lingqiqi5211.ezhooktool.xposed.dsl.setObjectField
+import java.util.Collections
+import java.util.WeakHashMap
 
 class QSGrid : BaseHook() {
     private val miuiTileClass by lazy {
         loadClass("com.android.systemui.qs.MiuiTileLayout")
     }
+    private val relayoutInProgress = Collections.newSetFromMap(WeakHashMap<ViewGroup, Boolean>())
 
     override fun init() {
         val cols = PrefsBridge.getInt("system_control_center_old_qs_columns", 4)
@@ -40,15 +44,15 @@ class QSGrid : BaseHook() {
 
         hyperHooks(cols, colsHorizontal)
         miuiTileClass.findMethod { name("updateResources") }.createAfterHook {
-                val viewGroup = it.thisObject as ViewGroup
-                val mConfiguration: Configuration = viewGroup.context.resources.configuration
-                if (mConfiguration.orientation == Configuration.ORIENTATION_PORTRAIT) {
-                    it.thisObject.setObjectField("mMaxAllowedRows", rows)
-                } else {
-                    it.thisObject.setObjectField("mMaxAllowedRows", rowsHorizontal)
-                }
-                viewGroup.requestLayout()
+            val viewGroup = it.thisObject as ViewGroup
+            val mConfiguration: Configuration = viewGroup.context.resources.configuration
+            if (mConfiguration.orientation == Configuration.ORIENTATION_PORTRAIT) {
+                it.thisObject.setObjectField("mMaxAllowedRows", rows)
+            } else {
+                it.thisObject.setObjectField("mMaxAllowedRows", rowsHorizontal)
             }
+            viewGroup.requestLayout()
+        }
     }
 
     private fun hyperHooks(
@@ -56,13 +60,27 @@ class QSGrid : BaseHook() {
         colsHorizontal: Int
     ) {
         miuiTileClass.findMethod { name("layoutTileRecords"); paramCount(1) }.createAfterHook {
-                val viewGroup = it.thisObject as ViewGroup
-                val mConfiguration: Configuration = viewGroup.context.resources.configuration
-                if (mConfiguration.orientation == Configuration.ORIENTATION_PORTRAIT) {
-                    it.thisObject.setObjectField("mColumns", cols)
-                } else {
-                    it.thisObject.setObjectField("mColumns", colsHorizontal)
-                }
+            val viewGroup = it.thisObject as ViewGroup
+            val mConfiguration: Configuration = viewGroup.context.resources.configuration
+            val targetCols = if (mConfiguration.orientation == Configuration.ORIENTATION_PORTRAIT) {
+                cols
+            } else {
+                colsHorizontal
             }
+            val currentCols = it.thisObject.getObjectFieldOrNullAs<Int>("mColumns")
+            if (currentCols != targetCols) {
+                it.thisObject.setObjectField("mColumns", targetCols)
+                if (!relayoutInProgress.remove(viewGroup)) {
+                    relayoutInProgress.add(viewGroup)
+                    if (viewGroup.isInLayout) {
+                        viewGroup.post { viewGroup.requestLayout() }
+                    } else {
+                        viewGroup.requestLayout()
+                    }
+                }
+            } else {
+                relayoutInProgress.remove(viewGroup)
+            }
+        }
     }
 }

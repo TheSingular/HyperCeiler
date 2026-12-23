@@ -39,7 +39,7 @@ object BatteryStyle : BaseHook() {
         PrefsBridge.getInt("system_ui_status_bar_battery_style_font_mark_size", 15) * 0.5f
     }
     private val verticalOffset by lazy {
-        PrefsBridge.getInt("system_ui_status_bar_battery_style_vertical_offset", 8)
+        PrefsBridge.getInt("system_ui_status_bar_battery_style_vertical_offset", 12)
     }
     private val verticalOffsetMark by lazy {
         PrefsBridge.getInt("system_ui_status_bar_battery_style_vertical_offset_mark", 27)
@@ -101,7 +101,6 @@ object BatteryStyle : BaseHook() {
         if (verticalOffset != 12) {
             topMargin = dp2px((verticalOffset - 12) * 0.5f)
         }
-        view1.setPaddingRelative(leftMargin, topMargin, rightMargin, 0)
 
         var digitRightMargin = 0
         var markRightMargin = 0
@@ -110,7 +109,7 @@ object BatteryStyle : BaseHook() {
         } else {
             markRightMargin = rightMargin
         }
-        if (leftMargin > 0 || topMargin != 8 || digitRightMargin > 0) {
+        if (leftMargin > 0 || topMargin != 0 || digitRightMargin > 0) {
             view1.setPaddingRelative(
                 leftMargin, topMargin, digitRightMargin, 0
             )

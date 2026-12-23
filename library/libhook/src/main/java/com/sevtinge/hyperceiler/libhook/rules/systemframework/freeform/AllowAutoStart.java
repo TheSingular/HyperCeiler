@@ -28,15 +28,13 @@ import com.sevtinge.hyperceiler.common.utils.PrefsBridge;
 import com.sevtinge.hyperceiler.common.utils.prefs.PrefsChangeObserver;
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
 
-import java.util.HashSet;
 import java.util.Set;
 
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
 import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
 public class AllowAutoStart extends BaseHook {
-    private Set<String> strings = new HashSet<>();
-    private ApplicationInfo calleeInfo = null;
+    private final ThreadLocal<ApplicationInfo> calleeInfo = new ThreadLocal<>();
 
     @Override
     public void init() {
@@ -52,20 +50,26 @@ public class AllowAutoStart extends BaseHook {
         findAndHookMethod("miui.app.ActivitySecurityHelper", "getCheckStartActivityIntent", ApplicationInfo.class, ApplicationInfo.class, Intent.class, boolean.class, int.class, boolean.class, int.class, int.class, new IMethodHook() {
             @Override
             public void before(HookParam param) {
-                calleeInfo = (ApplicationInfo) param.getArgs()[1];
+                calleeInfo.set((ApplicationInfo) param.getArgs()[1]);
+            }
+
+            @Override
+            public void after(HookParam param) {
+                calleeInfo.remove();
             }
         });
 
         findAndHookMethod("miui.app.ActivitySecurityHelper", "restrictForChain", ApplicationInfo.class, new IMethodHook() {
             @Override
             public void before(HookParam param) {
-                strings = PrefsBridge.getStringSet("system_framework_auto_start_apps");
-                ApplicationInfo info = (ApplicationInfo) param.getArgs()[0];
-                if (calleeInfo != null) {
-                    if (strings.contains(calleeInfo.packageName)) {
-                        XposedLog.d(TAG, "Boot has been allowed! caller" + info.packageName + " callee: " + calleeInfo.packageName);
-                        param.setResult(false);
-                    }
+                ApplicationInfo callee = calleeInfo.get();
+                if (callee == null) return;
+                Set<String> allowedApps = PrefsBridge.getStringSet("system_framework_auto_start_apps");
+                if (allowedApps != null && allowedApps.contains(callee.packageName)) {
+                    ApplicationInfo info = (ApplicationInfo) param.getArgs()[0];
+                    String callerPkg = info != null ? info.packageName : "null";
+                    XposedLog.d(TAG, "Boot has been allowed! caller" + callerPkg + " callee: " + callee.packageName);
+                    param.setResult(false);
                 }
             }
         });

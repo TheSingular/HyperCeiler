@@ -84,7 +84,7 @@ public class BaiduClipboard extends BaseHook {
         if ("com.baidu.input".equals(getPackageName())) {
             if (mClipboardConfigClass != null) {
                 Arrays.stream(mClipboardConfigClass.getDeclaredMethods()).forEach(method -> {
-                    if (method.getReturnType().equals(Integer.class)) {
+                    if (method.getReturnType().equals(Integer.TYPE)) {
                         hookMethod(method, returnConstant(Integer.MAX_VALUE));
                     }
                 });

@@ -18,17 +18,22 @@
 */
 package com.sevtinge.hyperceiler.libhook.rules.systemframework.display
 
+import android.content.Intent
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
 import io.github.lingqiqi5211.ezhooktool.core.findAllMethods
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createBeforeHooks
 
 object EnhanceRecentsVisibility : BaseHook() {
     override fun init() {
-        findClass("android.content.Intent").findAllMethods { name("setFlags") }
-            .createBeforeHooks {
-                var flags = it.args[0] as Int
-                flags = flags and 0xFF7FFFFF.toInt()
-                it.args[0] = flags
+        val intentClass = Intent::class.java
+        listOf("setFlags", "addFlags").forEach { methodName ->
+            intentClass.findAllMethods {
+                name(methodName)
+                parameterTypes(Int::class.javaPrimitiveType!!)
+            }.createBeforeHooks {
+                val flags = it.args[0] as Int
+                it.args[0] = flags and Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS.inv()
             }
+        }
     }
 }

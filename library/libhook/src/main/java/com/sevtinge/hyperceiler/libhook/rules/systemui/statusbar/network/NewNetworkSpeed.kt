@@ -333,8 +333,7 @@ object NewNetworkSpeed : BaseHook() {
         networkConnected = queryConnectedState(cm)
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-                networkConnected = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-                    caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+                networkConnected = isSupportedConnected(caps)
             }
 
             override fun onLost(network: Network) {
@@ -360,13 +359,21 @@ object NewNetworkSpeed : BaseHook() {
         }
     }
 
+    private fun isSupportedConnected(caps: NetworkCapabilities): Boolean {
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+            || caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+            || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+            || caps.hasTransport(NetworkCapabilities.TRANSPORT_USB)
+            || caps.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH)
+            || caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
     @RequiresPermission(Manifest.permission.ACCESS_NETWORK_STATE)
     private fun queryConnectedState(cm: ConnectivityManager): Boolean {
         return runCatching {
             val net = cm.activeNetwork ?: return false
             val caps = cm.getNetworkCapabilities(net) ?: return false
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+            isSupportedConnected(caps)
         }.getOrDefault(true)
     }
 
@@ -575,6 +582,8 @@ object NewNetworkSpeed : BaseHook() {
                 txSpeed = 0L
                 rxSpeed = 0L
             }
+            // 重置测点，让恢复连接后第一帧重新初始化基线字节数并跳过速度计算（避免巨大速度）
+            measureTimeNanos = 0L
             return
         }
 
@@ -592,7 +601,7 @@ object NewNetworkSpeed : BaseHook() {
         }
 
         if (interval < 150_000_000L) {
-            measureTimeNanos = nowNanos
+            // 保持上次测点与基线字节数不变，复用上次速度，避免缩短分母或饿死更新
             return
         }
         if (interval > 10_000_000_000L) {

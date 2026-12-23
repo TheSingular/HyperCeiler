@@ -39,7 +39,7 @@ public class SoGouClipboard extends BaseHook {
     protected boolean useDexKit() {
         return true;
     }
-    public boolean clipboard;
+    private final ThreadLocal<Boolean> mClipboard = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
     @Override
     protected boolean initDexKit() {
@@ -93,24 +93,23 @@ public class SoGouClipboard extends BaseHook {
         hookMethod(mSogouMethod, new IMethodHook() {
             @Override
             public void before(HookParam param) {
-                clipboard = true;
+                mClipboard.set(Boolean.TRUE);
             }
 
             @Override
             public void after(HookParam param) {
-                clipboard = false;
+                mClipboard.remove();
             }
         });
         findAndHookMethod("org.greenrobot.greendao.query.QueryBuilder",
-            "list", new IMethodHook()  {
-                    @Override
-                    public void before(HookParam param) {
-                        if (clipboard) {
-                            param.setResult(null);
-
-                        }
+            "list", new IMethodHook() {
+                @Override
+                public void before(HookParam param) {
+                    if (Boolean.TRUE.equals(mClipboard.get())) {
+                        param.setResult(null);
                     }
                 }
+            }
         );
     }
 }

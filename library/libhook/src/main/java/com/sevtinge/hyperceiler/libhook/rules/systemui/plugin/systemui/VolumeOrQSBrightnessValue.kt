@@ -47,6 +47,7 @@ import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getObjectFieldOrNullAs
 import io.github.lingqiqi5211.ezhooktool.core.findMethod
 import io.github.lingqiqi5211.ezhooktool.core.loadClass
 import io.github.lingqiqi5211.ezhooktool.core.java.Constructors
+import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createAfterHook
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createAfterHooks
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createReplaceHook
@@ -211,42 +212,45 @@ object VolumeOrQSBrightnessValue {
         val volumePanelViewController = loadClass("com.android.systemui.miui.volume.VolumePanelViewController", classLoader)
         val util = Util(classLoader)
 
-        volumePanelViewController.findMethod { name("updateSuperVolumeView") }.createAfterHook { param ->
+        val updateSuperVolumeViewMethod = volumePanelViewController.findMethod { name("updateSuperVolumeView") }
+        val applySuperVolumeVisibility: (HookParam) -> Unit = { param ->
             val thisObj = param.thisObject
             val mExpanded = thisObj.getObjectFieldOrNullAs<Boolean>("mExpanded") ?: false
-            val volumeColumn = param.args[0] ?: return@createAfterHook
-
-            // 获取或刷新 superVolume TextView
-            val superVolume = try {
-                val cached = superVolumeCache[volumeColumn]
-                if (cached != null && cached.isAttachedToWindow) cached
-                else {
-                    val found = volumeColumn.getObjectFieldOrNullAs<TextView>("superVolume")
-                    if (found != null) superVolumeCache[volumeColumn] = found
-                    found
+            val volumeColumn = param.args[0]
+            if (volumeColumn != null) {
+                // 获取或刷新 superVolume TextView
+                val superVolume = try {
+                    val cached = superVolumeCache[volumeColumn]
+                    if (cached != null && cached.isAttachedToWindow) cached
+                    else {
+                        val found = volumeColumn.getObjectFieldOrNullAs<TextView>("superVolume")
+                        if (found != null) superVolumeCache[volumeColumn] = found
+                        found
+                    }
+                } catch (e: Throwable) {
+                    XposedLog.e("VolumeOrQSBrightnessValue", "get superVolume failed: ${e.message}")
+                    null
                 }
-            } catch (e: Throwable) {
-                XposedLog.e("VolumeOrQSBrightnessValue", "get superVolume failed: ${e.message}")
+
+                val mSuperVolumeBg = thisObj.getObjectFieldOrNullAs<View>("mSuperVolumeBg")
+                if (superVolume != null && mSuperVolumeBg != null) {
+                    normalizeTopTextViewLayout(superVolume, 13f)
+
+                    util.setVisOrGone(mSuperVolumeBg, !mExpanded) // 侧边音量条进度值 UI 显示
+                    util.setVisOrGone(superVolume, mExpanded) // All 场景二级音量条进度值 UI 显示
+                }
+            }
+        }
+        if (mSupportSV) {
+            // 有超大音量功能时拦截原方法隐藏逻辑，并直接应用自定义进度值显示
+            updateSuperVolumeViewMethod.createReplaceHook { param ->
+                applySuperVolumeVisibility(param)
                 null
-            } ?: return@createAfterHook
-
-            val mSuperVolumeBg = thisObj.getObjectFieldOrNullAs<View>("mSuperVolumeBg") ?: return@createAfterHook
-            normalizeTopTextViewLayout(superVolume, 13f)
-
-            util.setVisOrGone(mSuperVolumeBg, !mExpanded) // 侧边音量条进度值 UI 显示
-            util.setVisOrGone(superVolume, mExpanded) // All 场景二级音量条进度值 UI 显示
-
-            /*if (isMoreHyperOSVersion(3f)) {
-                // 为 All 二级进度值适配高级材质
-                val mContext = thisObj.getObjectField("mContext") as Context
-
-                superVolume.setTextColor(Color.WHITE)
-                val cacheKey = "$PLUGIN:miui_volume_icon_blend_colors_cc"
-                val colorArray = colorArrayCache.getOrPut(cacheKey) {
-                    mContext.resources.getIntArrayBy("miui_volume_icon_blend_colors_cc", PLUGIN)
-                }
-                util.setMiViewBlurAndBlendColor(superVolume, mExpanded, mContext, 3, colorArray, false)
-            }*/
+            }
+        } else {
+            updateSuperVolumeViewMethod.createAfterHook { param ->
+                applySuperVolumeVisibility(param)
+            }
         }
 
         // All 场景二级音量条百分比进度值计算显示
@@ -320,11 +324,6 @@ object VolumeOrQSBrightnessValue {
                 }
                 util.setMiViewBlurAndBlendColor(superVolume, mExpanded, mContext, 3, colorArray, false)
             }
-        }
-
-        // 有超大音量功能的拦截隐藏
-        if (mSupportSV) {
-            volumePanelViewController.findMethod { name("updateSuperVolumeView") }.createReplaceHook { null }
         }
     }
 
@@ -530,11 +529,13 @@ object VolumeOrQSBrightnessValue {
     }
 
     private fun convertToPercentageVolumeProgress(progress: Int, max: Int): String {
+        if (max <= 0) return "0%"
         val value = progress * 100 / max
         return if (mSupportSV && value >= 100) "100%+" else "$value%"
     }
 
     private fun convertToPercentageBrightProgress(progress: Int, max: Int): String {
+        if (max <= 0) return "0%"
         val percent = (progress * 100 / max)
         return "${percent}%"
     }

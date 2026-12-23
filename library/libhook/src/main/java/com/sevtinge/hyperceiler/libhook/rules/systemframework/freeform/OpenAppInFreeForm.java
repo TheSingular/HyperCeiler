@@ -70,63 +70,71 @@ public class OpenAppInFreeForm extends BaseHook {
                 registerFreeFormReceiver(restoredContext);
             }
 
-            findAndHookMethod(mActivityTaskManagerService, "onSystemReady", new IMethodHook() {
-                @Override
-                public void after(HookParam param) {
-                    Context mContext = (Context) com.sevtinge.hyperceiler.libhook.base.BaseHook.getObjectField(param.getThisObject(), "mContext");
-                    registerFreeFormReceiver(mContext);
-                }
-            });
-
-            hookAllMethods(mActivityStarter, "executeRequest", new IMethodHook() {
-                @Override
-                public void before(HookParam param) {
-                    Object request = param.getArgs()[0];
-                    if (request == null) return;
-
-                    Intent intent = (Intent) readCachedField(request, mIntentField, "intent");
-                    if (mIntentField == null) {
-                        mIntentField = findAccessibleField(request.getClass(), "intent");
+            if (mActivityTaskManagerService != null) {
+                findAndHookMethod(mActivityTaskManagerService, "onSystemReady", new IMethodHook() {
+                    @Override
+                    public void after(HookParam param) {
+                        Context mContext = (Context) com.sevtinge.hyperceiler.libhook.base.BaseHook.getObjectField(param.getThisObject(), "mContext");
+                        registerFreeFormReceiver(mContext);
                     }
-                    if (intent == null || intent.getComponent() == null
-                        || FW_BLACKLIST.contains(intent.getComponent().getPackageName())) {
-                        return;
-                    }
+                });
+            }
 
-                    Object safeOptions = readCachedField(request, mActivityOptionsField, "activityOptions");
-                    if (mActivityOptionsField == null) {
-                        mActivityOptionsField = findAccessibleField(request.getClass(), "activityOptions");
-                    }
-                    if (safeOptions != null) {
-                        ActivityOptions ao = (ActivityOptions) readCachedField(safeOptions, mOriginalOptionsField, "mOriginalOptions");
-                        if (mOriginalOptionsField == null) {
-                            mOriginalOptionsField = findAccessibleField(safeOptions.getClass(), "mOriginalOptions");
+            if (mActivityStarter != null) {
+                hookAllMethods(mActivityStarter, "executeRequest", new IMethodHook() {
+                    @Override
+                    public void before(HookParam param) {
+                        Object request = param.getArgs()[0];
+                        if (request == null) return;
+
+                        Intent intent = (Intent) readCachedField(request, mIntentField, "intent");
+                        if (mIntentField == null) {
+                            mIntentField = findAccessibleField(request.getClass(), "intent");
                         }
-                        if (ao != null && readIntCachedField(ao, mLaunchWindowingModeField, "mLaunchWindowingMode") == 5) {
+                        if (intent == null || intent.getComponent() == null
+                            || FW_BLACKLIST.contains(intent.getComponent().getPackageName())) {
                             return;
                         }
-                    }
 
-                    String callingPackage = (String) readCachedField(request, mCallingPackageField, "callingPackage");
-                    if (mCallingPackageField == null) {
-                        mCallingPackageField = findAccessibleField(request.getClass(), "callingPackage");
-                    }
-                    boolean openInFw = shouldOpenInFreeForm(intent, callingPackage);
+                        Object safeOptions = readCachedField(request, mActivityOptionsField, "activityOptions");
+                        if (mActivityOptionsField == null) {
+                            mActivityOptionsField = findAccessibleField(request.getClass(), "activityOptions");
+                        }
+                        if (safeOptions != null) {
+                            ActivityOptions ao = (ActivityOptions) readCachedField(safeOptions, mOriginalOptionsField, "mOriginalOptions");
+                            if (mOriginalOptionsField == null) {
+                                mOriginalOptionsField = findAccessibleField(safeOptions.getClass(), "mOriginalOptions");
+                            }
+                            if (ao != null && readIntCachedField(ao, mLaunchWindowingModeField, "mLaunchWindowingMode") == 5) {
+                                return;
+                            }
+                        }
 
-                    if (openInFw) {
-                        Context mContext = (Context) com.sevtinge.hyperceiler.libhook.base.BaseHook.getObjectField(
-                            com.sevtinge.hyperceiler.libhook.base.BaseHook.getObjectField(param.getThisObject(), "mService"),
-                            "mContext");
-                        Class<?> mwUtils = mMiuiMultiWindowUtils != null
-                            ? mMiuiMultiWindowUtils
-                            : findClassIfExists("android.util.MiuiMultiWindowUtils");
-                        ActivityOptions options = (ActivityOptions) com.sevtinge.hyperceiler.libhook.base.BaseHook.callStaticMethod(
-                            mwUtils,
-                            "getActivityOptions", mContext, intent.getComponent().getPackageName(), true, false);
-                        com.sevtinge.hyperceiler.libhook.base.BaseHook.callMethod(param.getThisObject(), "setActivityOptions", options.toBundle());
+                        String callingPackage = (String) readCachedField(request, mCallingPackageField, "callingPackage");
+                        if (mCallingPackageField == null) {
+                            mCallingPackageField = findAccessibleField(request.getClass(), "callingPackage");
+                        }
+                        boolean openInFw = shouldOpenInFreeForm(intent, callingPackage);
+
+                        if (openInFw) {
+                            Class<?> mwUtils = mMiuiMultiWindowUtils != null
+                                ? mMiuiMultiWindowUtils
+                                : findClassIfExists("android.util.MiuiMultiWindowUtils");
+                            if (mwUtils != null) {
+                                Context mContext = (Context) com.sevtinge.hyperceiler.libhook.base.BaseHook.getObjectField(
+                                    com.sevtinge.hyperceiler.libhook.base.BaseHook.getObjectField(param.getThisObject(), "mService"),
+                                    "mContext");
+                                ActivityOptions options = (ActivityOptions) com.sevtinge.hyperceiler.libhook.base.BaseHook.callStaticMethod(
+                                    mwUtils,
+                                    "getActivityOptions", mContext, intent.getComponent().getPackageName(), true, false);
+                                if (options != null) {
+                                    com.sevtinge.hyperceiler.libhook.base.BaseHook.callMethod(param.getThisObject(), "setActivityOptions", options.toBundle());
+                                }
+                            }
+                        }
                     }
-                }
-            });
+                });
+            }
         }
     }
 

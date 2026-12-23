@@ -27,7 +27,7 @@ import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
 
 public class DisablePersistent extends BaseHook {
-    private boolean isInstall = false;
+    private static final ThreadLocal<Integer> INSTALL_DEPTH = ThreadLocal.withInitial(() -> 0);
 
     @Override
     public void init() {
@@ -35,16 +35,19 @@ public class DisablePersistent extends BaseHook {
 
         try {
             Class<?> mPackage = findClassIfExists(packageName);
-
-            findAndHookMethod(mPackage, "isPersistent", new IMethodHook() {
-                @Override
-                public void after(HookParam param) {
-                    boolean isPersistent = (boolean) param.getResult();
-                    if (isPersistent && isInstall) {
-                        param.setResult(false);
+            if (mPackage != null) {
+                findAndHookMethod(mPackage, "isPersistent", new IMethodHook() {
+                    @Override
+                    public void after(HookParam param) {
+                        Integer depth = INSTALL_DEPTH.get();
+                        if (Boolean.TRUE.equals(param.getResult()) && depth != null && depth > 0) {
+                            param.setResult(false);
+                        }
                     }
-                }
-            });
+                });
+            } else {
+                XposedLog.w(TAG, getPackageName(), "Not found class: " + packageName);
+            }
         } catch (Throwable t) {
             XposedLog.w(TAG, getPackageName(), "Not found class: " + packageName);
         }
@@ -53,12 +56,19 @@ public class DisablePersistent extends BaseHook {
             "preparePackage" : "preparePackageLI", "com.android.server.pm.InstallRequest", new IMethodHook() {
             @Override
             public void before(HookParam param) {
-                isInstall = true;
+                Integer depth = INSTALL_DEPTH.get();
+                INSTALL_DEPTH.set((depth != null ? depth : 0) + 1);
             }
 
             @Override
             public void after(HookParam param) {
-                isInstall = false;
+                Integer depth = INSTALL_DEPTH.get();
+                int next = (depth != null ? depth : 0) - 1;
+                if (next <= 0) {
+                    INSTALL_DEPTH.remove();
+                } else {
+                    INSTALL_DEPTH.set(next);
+                }
             }
         });
     }

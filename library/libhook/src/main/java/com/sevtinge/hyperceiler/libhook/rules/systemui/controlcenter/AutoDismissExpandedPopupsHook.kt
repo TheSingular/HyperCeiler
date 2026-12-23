@@ -18,6 +18,8 @@
  */
 package com.sevtinge.hyperceiler.libhook.rules.systemui.controlcenter
 
+import android.os.Handler
+import android.os.Looper
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
@@ -33,6 +35,7 @@ import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getBooleanField
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getBooleanFieldOrNull
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getObjectField
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getObjectFieldOrNull
+import java.util.concurrent.ConcurrentHashMap
 
 
 object AutoDismissExpandedPopupsHook : BaseHook() {
@@ -48,39 +51,55 @@ object AutoDismissExpandedPopupsHook : BaseHook() {
             loadClass($$"com.android.systemui.statusbar.phone.HeadsUpManagerPhone$HeadsUpEntryPhone")
         }
     }
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+    private val pendingDismissRunnables = ConcurrentHashMap<Any, Runnable>()
+
+    private fun cancelPendingDismiss(key: Any) {
+        pendingDismissRunnables.remove(key)?.let { mainHandler.removeCallbacks(it) }
+    }
+
+    private fun scheduleDismiss(key: Any, removeRunnable: Runnable, delayMs: Long) {
+        lateinit var task: Runnable
+        task = Runnable {
+            pendingDismissRunnables.remove(key, task)
+            removeRunnable.run()
+        }
+        pendingDismissRunnables.put(key, task)?.let { mainHandler.removeCallbacks(it) }
+        mainHandler.postDelayed(task, delayMs)
+    }
 
     override fun init() {
         mHeadsUpEntryPhoneClass.findMethod { name("updateEntry") }.createAfterHook {
-                val headsUpEntry = it.thisObject
-                val expanded =
-                    headsUpEntry.getBooleanFieldOrNull("mExpanded") ?:
-                    headsUpEntry.getBooleanFieldOrNull("expanded") ?: return@createAfterHook
-                val remoteInputActive =
-                    headsUpEntry.getBooleanFieldOrNull("mRemoteInputActive") ?:
-                    headsUpEntry.getBooleanFieldOrNull("remoteInputActive") ?: return@createAfterHook
-                val mEntry = headsUpEntry.getObjectField("mEntry") ?: return@createAfterHook
-                val rowPinned = mEntry.callMethod("isRowPinned") as Boolean
+            val headsUpEntry = it.thisObject
+            val expanded =
+                headsUpEntry.getBooleanFieldOrNull("mExpanded") ?:
+                headsUpEntry.getBooleanFieldOrNull("expanded") ?: return@createAfterHook
+            val remoteInputActive =
+                headsUpEntry.getBooleanFieldOrNull("mRemoteInputActive") ?:
+                headsUpEntry.getBooleanFieldOrNull("remoteInputActive") ?: return@createAfterHook
+            val mEntry = headsUpEntry.getObjectField("mEntry") ?: return@createAfterHook
+            val entryKey = mEntry.getObjectFieldOrNull("mKey") ?: headsUpEntry
+            val rowPinned = mEntry.callMethod("isRowPinned") as? Boolean ?: return@createAfterHook
 
-                if (expanded && rowPinned && !remoteInputActive) {
-                    val mRemoveAlertRunnable = (
-                            headsUpEntry.getObjectFieldOrNull("mRemoveRunnable") ?:
-                            headsUpEntry.getObjectFieldOrNull("mRemoveAlertRunnable")
-                        ) as Runnable
-                    val extended = headsUpEntry.getBooleanField("extended")
+            if (expanded && rowPinned && !remoteInputActive) {
+                val mRemoveAlertRunnable = (
+                    headsUpEntry.getObjectFieldOrNull("mRemoveRunnable") ?:
+                    headsUpEntry.getObjectFieldOrNull("mRemoveAlertRunnable")
+                ) as? Runnable ?: return@createAfterHook
+                val extended = headsUpEntry.getBooleanFieldOrNull("extended") ?: false
 
-                    // Android 15 开始没有 Handler
-                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
-                        mRemoveAlertRunnable, if (extended) 10000 else showTime
-                    )
-
-                }
+                // Android 15 开始没有 Handler
+                scheduleDismiss(entryKey, mRemoveAlertRunnable, if (extended) 10000L else showTime)
+            } else {
+                cancelPendingDismiss(entryKey)
             }
+        }
 
         loadClass("com.android.systemui.statusbar.phone.StatusBarNotificationPresenter").findAllMethods { name("onExpandClicked") }.createHooks {
-                after {
-                    dismissExpandedPopup(it)
-                }
+            after {
+                dismissExpandedPopup(it)
             }
+        }
     }
 
     private fun dismissExpandedPopup(param: HookParam) {
@@ -121,11 +140,11 @@ object AutoDismissExpandedPopupsHook : BaseHook() {
                     ) as? Runnable ?: return
 
                     // Android 15 开始没有 Handler
-                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
-                        mRemoveAlertRunnable, showTime
-                    )
+                    scheduleDismiss(key, mRemoveAlertRunnable, showTime)
                 }
             }
+        } else if (!expanded) {
+            cancelPendingDismiss(key)
         }
     }
 }

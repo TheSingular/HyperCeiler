@@ -18,19 +18,26 @@
 */
 package com.sevtinge.hyperceiler.libhook.rules.systemui.statusbar.island
 
+import android.view.View
 import android.widget.FrameLayout
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.LazyClass.NewStrongToast
-import io.github.lingqiqi5211.ezhooktool.core.findMethod
+import io.github.lingqiqi5211.ezhooktool.core.findMethodOrNull
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createAfterHook
 
 
 object HideStrongToast : BaseHook() {
+    private fun hideView(view: Any?) {
+        val strongToastLayout = view as? FrameLayout ?: return
+        strongToastLayout.visibility = View.GONE
+        strongToastLayout.alpha = 0f
+    }
+
     override fun init() {
-        NewStrongToast!!.findMethod { name("onAttachedToWindow") }.createAfterHook {
-            val strongToastLayout = it.thisObject as FrameLayout
-            strongToastLayout.viewTreeObserver.addOnPreDrawListener {
-                return@addOnPreDrawListener false
+        val newStrongToast = NewStrongToast ?: return
+        listOf("onAttachedToWindow", "updateStrongToast", "doShowViewAnimationForTB").forEach { methodName ->
+            newStrongToast.findMethodOrNull { name(methodName) }?.createAfterHook {
+                hideView(it.thisObject)
             }
         }
     }

@@ -80,8 +80,14 @@ public class DisableFreeformBlackList extends BaseHook {
                     "getForegroundPinAppBlackList",
                     "getForegroundPinAppBlackListFromCloud"
             };
+            IMethodHook emptyListHook = new IMethodHook() {
+                @Override
+                public void before(HookParam param) {
+                    param.setResult(new ArrayList<String>());
+                }
+            };
             for (String methodName : blackListMethods) {
-                hookAllMethods(miuiMultiWindowAdapter, methodName, returnConstant(new ArrayList<String>()));
+                hookAllMethods(miuiMultiWindowAdapter, methodName, emptyListHook);
             }
         }
 

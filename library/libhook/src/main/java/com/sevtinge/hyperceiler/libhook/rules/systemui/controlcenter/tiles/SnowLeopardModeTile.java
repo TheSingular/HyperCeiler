@@ -18,6 +18,8 @@
  */
 package com.sevtinge.hyperceiler.libhook.rules.systemui.controlcenter.tiles;
 
+import android.text.TextUtils;
+
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
@@ -48,8 +50,10 @@ public class SnowLeopardModeTile extends TileUtils {
 
     @Override
     protected boolean onCheckAvailable(TileContext ctx) {
-        String result = String.valueOf(ShellUtils.execCommand("ls /dev/snd/pcm*", false));
-        return !result.isEmpty();
+        ShellUtils.CommandResult commandResult = ShellUtils.execCommand("ls /dev/snd/pcm*", false);
+        return commandResult != null
+            && commandResult.result == 0
+            && !TextUtils.isEmpty(commandResult.successMsg);
     }
 
     @Override

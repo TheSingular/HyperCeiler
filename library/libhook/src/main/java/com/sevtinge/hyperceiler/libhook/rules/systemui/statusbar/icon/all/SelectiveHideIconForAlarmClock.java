@@ -34,6 +34,8 @@ import com.sevtinge.hyperceiler.common.utils.PrefsBridge;
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
 import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
+import java.lang.ref.WeakReference;
+import java.lang.reflect.Method;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Locale;
@@ -47,10 +49,14 @@ public class SelectiveHideIconForAlarmClock extends BaseHook {
     private static final String STATE_POLICY = "SelectiveHideIconForAlarmClock.policy";
     private static final String STATE_CONTEXT = "SelectiveHideIconForAlarmClock.context";
     private static final String STATE_ALARM_STATE = "SelectiveHideIconForAlarmClock.alarmState";
-    private boolean lastAlarmState = false;
+    private volatile boolean lastAlarmState = false;
+    private Context mRegisteredContext;
+    private ContentObserver mAlarmObserver;
+    private BroadcastReceiver mTimeReceiver;
 
     @Override
     public void init() {
+        registerHotReloadCleanup(this::unregisterListeners);
         Boolean restoredAlarmState = getHotReloadRuntimeState(STATE_ALARM_STATE, Boolean.class);
         if (restoredAlarmState != null) {
             lastAlarmState = restoredAlarmState;
@@ -62,17 +68,92 @@ public class SelectiveHideIconForAlarmClock extends BaseHook {
         }
 
         Class<?> miuiPolicy = findClassIfExists("com.android.systemui.statusbar.phone.MiuiPhoneStatusBarPolicy");
-        Class<?> phonePolicy = findClassIfExists("com.android.systemui.statusbar.phone.PhoneStatusBarPolicy$4");
+        if (miuiPolicy != null) {
+            hookAllConstructors(miuiPolicy, new ConstructorHook());
+            Method destroyMethod = findMethodExactIfExists(miuiPolicy, "destroy");
+            if (destroyMethod == null) {
+                destroyMethod = findMethodExactIfExists(miuiPolicy, "onDestroy");
+            }
+            if (destroyMethod != null) {
+                hookMethod(destroyMethod, new IMethodHook() {
+                    @Override
+                    public void after(HookParam param) {
+                        unregisterListeners();
+                    }
+                });
+            }
+        }
 
-        hookAllConstructors(miuiPolicy, new ConstructorHook());
-        findAndHookMethod(phonePolicy, "onAlarmChanged", boolean.class, new AlarmChangedHook());
+        Method alarmChangedMethod = findAlarmChangedMethod();
+        if (alarmChangedMethod != null) {
+            hookMethod(alarmChangedMethod, new AlarmChangedHook());
+        } else {
+            XposedLog.w(TAG, getPackageName(), "Could not locate onAlarmChanged(boolean) callback on PhoneStatusBarPolicy");
+        }
+    }
+
+    private Method findAlarmChangedMethod() {
+        String[] baseNames = {
+            "com.android.systemui.statusbar.phone.PhoneStatusBarPolicy",
+            "com.android.systemui.statusbar.phone.MiuiPhoneStatusBarPolicy"
+        };
+        // Fast path: check historical index $4 first
+        Class<?> defaultInner = findClassIfExists(baseNames[0] + "$4");
+        if (defaultInner != null) {
+            Method m = findMethodExactIfExists(defaultInner, "onAlarmChanged", boolean.class);
+            if (m != null) return m;
+        }
+        // Scan inner classes dynamically in case anonymous class index shifts across OS updates
+        for (String baseName : baseNames) {
+            Class<?> baseCls = findClassIfExists(baseName);
+            if (baseCls != null) {
+                Method direct = findMethodExactIfExists(baseCls, "onAlarmChanged", boolean.class);
+                if (direct != null) return direct;
+            }
+            for (int i = 1; i <= 20; i++) {
+                if (i == 4 && baseName.equals(baseNames[0])) continue;
+                Class<?> inner = findClassIfExists(baseName + "$" + i);
+                if (inner == null) continue;
+                Method m = findMethodExactIfExists(inner, "onAlarmChanged", boolean.class);
+                if (m != null) return m;
+            }
+        }
+        return null;
+    }
+
+    private synchronized void unregisterListeners() {
+        Context ctx = mRegisteredContext;
+        if (ctx != null) {
+            if (mAlarmObserver != null) {
+                try {
+                    ctx.getContentResolver().unregisterContentObserver(mAlarmObserver);
+                } catch (Throwable ignored) {
+                }
+            }
+            if (mTimeReceiver != null) {
+                try {
+                    ctx.unregisterReceiver(mTimeReceiver);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        mAlarmObserver = null;
+        mTimeReceiver = null;
+        mRegisteredContext = null;
     }
 
     private class ConstructorHook implements IMethodHook {
         @Override
         public void after(HookParam param) {
-            Context context = (Context) getObjectField(param.getThisObject(), "mContext");
             Object policy = param.getThisObject();
+            Context context = (Context) getObjectField(policy, "mContext");
+            if (context == null) return;
+
+            if (findFieldIfExists(policy.getClass(), "mHasAlarm") != null) {
+                lastAlarmState = getBooleanField(policy, "mHasAlarm");
+                putHotReloadRuntimeState(STATE_ALARM_STATE, lastAlarmState);
+            }
+
             setupPolicy(policy, context);
         }
     }
@@ -80,60 +161,78 @@ public class SelectiveHideIconForAlarmClock extends BaseHook {
     private class AlarmChangedHook implements IMethodHook {
         @Override
         public void after(HookParam param) {
-            Object policy = getObjectField(param.getThisObject(), "this$0");
-            lastAlarmState = (boolean) getObjectField(policy, "mHasAlarm");
+            Object thisObj = param.getThisObject();
+            Object policy = findFieldIfExists(thisObj.getClass(), "this$0") != null
+                ? getObjectField(thisObj, "this$0")
+                : thisObj;
+            if (policy == null) return;
+            lastAlarmState = findFieldIfExists(policy.getClass(), "mHasAlarm") != null
+                ? getBooleanField(policy, "mHasAlarm")
+                : (boolean) param.getArgs()[0];
             putHotReloadRuntimeState(STATE_ALARM_STATE, lastAlarmState);
             updateAlarmVisibility(policy, lastAlarmState);
-            param.setResult(null);
         }
     }
 
     private void setupPolicy(Object policy, Context context) {
         if (policy == null || context == null) return;
-        initAlarmTime(policy, context);
-        registerAlarmObserver(policy, context);
-        registerTimeReceiver(policy, context);
+        Context appContext = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        initAlarmTime(policy, appContext);
+        registerListeners(policy, appContext);
         putHotReloadRuntimeState(STATE_POLICY, policy);
-        putHotReloadRuntimeState(STATE_CONTEXT, context);
+        putHotReloadRuntimeState(STATE_CONTEXT, appContext);
     }
 
     private void initAlarmTime(Object policy, Context context) {
-        com.sevtinge.hyperceiler.libhook.base.BaseHook.setAdditionalInstanceField(
-            policy, "mNextAlarmTime", getNextMIUIAlarmTime(context)
-        );
+        setAdditionalInstanceField(policy, "mNextAlarmTime", getNextMIUIAlarmTime(context));
     }
 
-    private void registerAlarmObserver(Object policy, Context context) {
-        ContentObserver observer = new ContentObserver(new Handler(context.getMainLooper())) {
-            @Override
-            public void onChange(boolean selfChange) {
-                if (selfChange) return;
-                com.sevtinge.hyperceiler.libhook.base.BaseHook.setAdditionalInstanceField(
-                    policy, "mNextAlarmTime", getNextMIUIAlarmTime(context)
-                );
-                updateAlarmVisibility(policy, lastAlarmState);
-            }
-        };
-        context.getContentResolver().registerContentObserver(
-            Settings.System.getUriFor("next_alarm_clock_formatted"), false, observer
-        );
-        registerContentObserverHotReloadCleanup(context.getContentResolver(), observer);
-    }
+    private void registerListeners(Object policy, Context appContext) {
+        synchronized (this) {
+            unregisterListeners();
+            WeakReference<Object> policyRef = new WeakReference<>(policy);
 
-    private void registerTimeReceiver(Object policy, Context context) {
-        IntentFilter filter = new IntentFilter();
-        filter.addAction("android.intent.action.TIME_TICK");
-        filter.addAction("android.intent.action.TIME_SET");
-        filter.addAction("android.intent.action.TIMEZONE_CHANGED");
-        filter.addAction("android.intent.action.LOCALE_CHANGED");
-        BroadcastReceiver receiver = new BroadcastReceiver() {
-            @Override
-            public void onReceive(Context receiverContext, Intent intent) {
-                updateAlarmVisibility(policy, lastAlarmState);
-            }
-        };
-        context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
-        registerReceiverHotReloadCleanup(context, receiver);
+            ContentObserver observer = new ContentObserver(new Handler(appContext.getMainLooper())) {
+                @Override
+                public void onChange(boolean selfChange) {
+                    if (selfChange) return;
+                    Object p = policyRef.get();
+                    if (p == null) {
+                        unregisterListeners();
+                        return;
+                    }
+                    setAdditionalInstanceField(p, "mNextAlarmTime", getNextMIUIAlarmTime(appContext));
+                    updateAlarmVisibility(p, lastAlarmState);
+                }
+            };
+            appContext.getContentResolver().registerContentObserver(
+                Settings.System.getUriFor("next_alarm_clock_formatted"), false, observer);
+
+            IntentFilter filter = new IntentFilter();
+            filter.addAction(Intent.ACTION_TIME_TICK);
+            filter.addAction(Intent.ACTION_TIME_CHANGED);
+            filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+            filter.addAction(Intent.ACTION_LOCALE_CHANGED);
+            BroadcastReceiver receiver = new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context ctx, Intent intent) {
+                    Object p = policyRef.get();
+                    if (p == null) {
+                        unregisterListeners();
+                        return;
+                    }
+                    if (intent != null && !Intent.ACTION_TIME_TICK.equals(intent.getAction())) {
+                        setAdditionalInstanceField(p, "mNextAlarmTime", getNextMIUIAlarmTime(appContext));
+                    }
+                    updateAlarmVisibility(p, lastAlarmState);
+                }
+            };
+            appContext.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
+
+            mRegisteredContext = appContext;
+            mAlarmObserver = observer;
+            mTimeReceiver = receiver;
+        }
     }
 
     private void updateAlarmVisibility(Object policy, boolean hasAlarm) {
@@ -157,15 +256,23 @@ public class SelectiveHideIconForAlarmClock extends BaseHook {
 
     private long getNextAlarmTime(Object policy, Context context) {
         try {
-            return (long) com.sevtinge.hyperceiler.libhook.base.BaseHook.getAdditionalInstanceField(policy, "mNextAlarmTime");
-        } catch (Throwable t) {
-            long miuiTime = getNextMIUIAlarmTime(context);
-            return miuiTime != 0 ? miuiTime : getNextStockAlarmTime(context);
+            Object stored = getAdditionalInstanceField(policy, "mNextAlarmTime");
+            long nextTime = stored instanceof Long ? (Long) stored : 0L;
+            if (nextTime > 0L) {
+                return nextTime;
+            }
+        } catch (Throwable ignored) {
         }
+        long miuiTime = getNextMIUIAlarmTime(context);
+        if (miuiTime > 0L) {
+            setAdditionalInstanceField(policy, "mNextAlarmTime", miuiTime);
+            return miuiTime;
+        }
+        return getNextStockAlarmTime(context);
     }
 
     private boolean shouldShowAlarmIcon(long nextAlarmTime) {
-        if (nextAlarmTime == 0) return false;
+        if (nextAlarmTime <= 0L) return false;
 
         long diffMSec = nextAlarmTime - System.currentTimeMillis();
         if (diffMSec < 0) diffMSec += 7 * 24 * 60 * 60 * 1000L;
