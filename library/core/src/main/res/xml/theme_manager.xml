@@ -38,5 +38,11 @@
             android:key="prefs_key_theme_manager_unlock_ai_wallpaper"
             android:defaultValue="false" />
 
+        <SwitchPreference
+            android:title="@string/theme_manager_force_video_wallpaper_loop"
+            android:summary="@string/theme_manager_force_video_wallpaper_loop_desc"
+            android:key="prefs_key_theme_manager_force_video_wallpaper_loop"
+            android:defaultValue="false" />
+
     </PreferenceCategory>
 </PreferenceScreen>

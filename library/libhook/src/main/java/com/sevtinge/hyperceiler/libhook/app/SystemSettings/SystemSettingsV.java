@@ -36,6 +36,7 @@ import com.sevtinge.hyperceiler.libhook.rules.systemsettings.MoreNotificationSet
 import com.sevtinge.hyperceiler.libhook.rules.systemsettings.MoreVpnTypes;
 import com.sevtinge.hyperceiler.libhook.rules.systemsettings.NewNFCPage;
 import com.sevtinge.hyperceiler.libhook.rules.systemsettings.NoveltyHaptic;
+import com.sevtinge.hyperceiler.libhook.rules.systemsettings.OpenRouterInDefaultBrowser;
 import com.sevtinge.hyperceiler.libhook.rules.systemsettings.QuickManageOverlayPermission;
 import com.sevtinge.hyperceiler.libhook.rules.systemsettings.QuickManagerAccessibilityPermission;
 import com.sevtinge.hyperceiler.libhook.rules.systemsettings.RunningServices;
@@ -68,6 +69,7 @@ public class SystemSettingsV extends BaseLoad {
         // VPN / 网络连接与共享
         initHook(new ViewWifiPasswordHook(), PrefsBridge.getBoolean("system_settings_safe_wifi"));
         initHook(new LinkTurbo(), PrefsBridge.getBoolean("system_settings_linkturbo"));
+        initHook(OpenRouterInDefaultBrowser.INSTANCE, PrefsBridge.getBoolean("system_settings_router_use_default_browser"));
         initHook(new NewNFCPage(), PrefsBridge.getBoolean("system_settings_new_nfc_page"));
         initHook(new MoreVpnTypes(), PrefsBridge.getBoolean("system_settings_more_vpn_types"));
 

@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- PowerKeeper -->
+    <string name="powerkeeper_unlock_cloud_control">Unlock PowerKeeper cloud control page</string>
+    <string name="powerkeeper_unlock_cloud_control_desc">Allow opening the hidden cloud control update page via *#*#76937#*#* on stable ROMs</string>
+
+    <!-- ThemeManager -->
+    <string name="theme_manager_force_video_wallpaper_loop">Force loop video wallpaper</string>
+    <string name="theme_manager_force_video_wallpaper_loop_desc">Force video wallpapers to loop regardless of file name flags</string>
+
+    <!-- SecurityCenter Battery Saver -->
+    <string name="security_center_battery_saver_enable_haptic_feedback">Enable haptic feedback in battery saver</string>
+    <string name="security_center_battery_saver_lock_fps">Battery saver lock FPS</string>
+
+    <!-- SecurityCenter Video Toolbox -->
+    <string name="security_center_remove_vb_temp_limit">Remove image enhancement temperature limit</string>
+    <string name="security_center_remove_vb_temp_limit_summary">Features such as Super resolution and Image enhancement will no longer be automatically disabled at high temperatures</string>
+
+    <!-- SecurityCenter Expanded Battery Info (runtime via modRes.getIdentifier) -->
+    <string name="security_center_battery_max_capacity">Maximum Capacity</string>
+    <string name="security_center_battery_cycle_count">Cycle Count</string>
+    <string name="security_center_battery_voltage">Battery Voltage</string>
+    <string name="security_center_battery_technology">Battery Technology</string>
+    <string name="security_center_battery_status">Battery Status</string>
+    <string name="security_center_battery_current_now">Current Now</string>
+    <string name="security_center_battery_capacity_level">Capacity Level</string>
+    <string name="security_center_battery_time_to_full">Time to Full</string>
+    <string name="security_center_battery_status_charging">Charging</string>
+    <string name="security_center_battery_status_discharging">Discharging</string>
+    <string name="security_center_battery_status_not_charging">Not charging</string>
+    <string name="security_center_battery_status_full">Full</string>
+    <string name="security_center_battery_health_good">Good</string>
+    <string name="security_center_battery_health_overheat">Overheat</string>
+    <string name="security_center_battery_health_dead">Dead</string>
+    <string name="security_center_battery_health_over_voltage">Over Voltage</string>
+    <string name="security_center_battery_health_cold">Cold</string>
+    <string name="security_center_battery_days_to_full_charge">Days to Full Charge</string>
+    <string name="security_center_battery_days_format">%1$d days</string>
+    <string name="security_center_battery_days_less_than_one">&lt; 1 day</string>
+    <string name="security_center_battery_days_ready">Next Charge</string>
+    <string name="security_center_battery_dialog_schedule_title">Schedule Next Full Charge</string>
+    <string name="security_center_battery_dialog_schedule_message" formatted="false">Charge to 100% on the next charging session?\n\nThe system will charge to 100% the next time the charger is plugged in, then restore the 80% limit and restart the 30-day cycle.</string>
+    <string name="security_center_battery_dialog_schedule_confirm">Schedule</string>
+    <string name="security_center_battery_dialog_cancel_title">Cancel Scheduled Full Charge</string>
+    <string name="security_center_battery_dialog_cancel_message" formatted="false">Next charge is already scheduled to reach 100%. Do you want to cancel and restore the 30-day protection cycle?</string>
+    <string name="security_center_battery_dialog_cancel_confirm">Restore Protection</string>
+    <string name="security_center_battery_toast_scheduled">Scheduled to fully charge next time</string>
+    <string name="security_center_battery_toast_cancelled">30-day protection cycle restored</string>
+    <string name="security_center_battery_dialog_dismiss">Cancel</string>
+
+    <!-- SystemSettings Router Browser -->
+    <string name="system_settings_router_use_default_browser">Open Xiaomi router management in the default browser</string>
+
+    <!-- LBE Paste Toast -->
+    <string name="lbe_paste_toast">Paste toast</string>
+    <string name="lbe_paste_toast_custom">Custom paste toast</string>
+    <string name="lbe_paste_toast_custom_close_button_to_close">Hook close button into close toast</string>
+    <string name="lbe_paste_toast_custom_close_button_text_custom">Custom close button text</string>
+    <string name="lbe_paste_toast_custom_close_button_text_tip">Text that is too small will affect clicking</string>
+    <string name="lbe_paste_toast_custom_toast_opacity">Toast opacity</string>
+
+    <!-- SystemFramework WakePath -->
+    <string name="system_framework_bypass_wake_path_checker">Bypass wake path checker</string>
+    <string name="system_framework_bypass_wake_path_checker_desc">Always allow chained start requests</string>
+</resources>
