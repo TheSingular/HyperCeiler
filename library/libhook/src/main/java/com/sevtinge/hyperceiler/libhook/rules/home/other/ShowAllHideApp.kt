@@ -24,10 +24,10 @@ import java.lang.reflect.Method
 
 object ShowAllHideApp : BaseHook() {
     override fun useDexKit() = true
-    private lateinit var showAllHideAppMethod: Method
+    private var showAllHideAppMethod: Method? = null
 
     override fun initDexKit(): Boolean {
-        showAllHideAppMethod = requiredMember("ShowAllHideAppNew") { bridge ->
+        showAllHideAppMethod = optionalMember("ShowAllHideAppNew") { bridge ->
             bridge.findMethod {
                 matcher {
                     declaredClass {
@@ -36,13 +36,14 @@ object ShowAllHideApp : BaseHook() {
 
                     name = "isHideAppValid"
                 }
-            }.single()
+            }.singleOrNull()
         }
-        return true
+        return showAllHideAppMethod != null
     }
 
     override fun init() {
-        showAllHideAppMethod.createHook {
+        val method = showAllHideAppMethod ?: return
+        method.createHook {
             returnConstant(true)
         }
     }

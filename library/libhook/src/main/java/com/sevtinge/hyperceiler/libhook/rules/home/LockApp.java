@@ -32,6 +32,8 @@ import android.view.View;
 import com.sevtinge.hyperceiler.common.log.XposedLog;
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
 
+import java.lang.ref.WeakReference;
+
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
 import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
@@ -45,7 +47,8 @@ public class LockApp extends BaseHook {
 
     private boolean isLockObserverRegistered = false;
     private boolean isDockObserverRegistered = false;
-    private boolean isAppLocked = false;
+    private volatile boolean isAppLocked = false;
+    private volatile WeakReference<Object> mDockControllerRef = new WeakReference<>(null);
 
     @Override
     public void init() {
@@ -121,42 +124,60 @@ public class LockApp extends BaseHook {
     }
 
     private void registerLockObserver(Context context) {
-        if (isLockObserverRegistered) return;
+        if (context == null) return;
+        Context appContext = context.getApplicationContext();
+        final Context observerContext = appContext != null ? appContext : context;
 
-        ContentObserver observer = new ContentObserver(new Handler(context.getMainLooper())) {
-            @Override
-            public void onChange(boolean selfChange) {
-                updateLockState(context);
-            }
-        };
+        synchronized (this) {
+            if (isLockObserverRegistered) return;
 
-        context.getContentResolver().registerContentObserver(
-            Settings.Global.getUriFor(SETTING_KEY_LOCK_APP),
-            false,
-            observer
-        );
+            ContentObserver observer = new ContentObserver(new Handler(observerContext.getMainLooper())) {
+                @Override
+                public void onChange(boolean selfChange) {
+                    updateLockState(observerContext);
+                }
+            };
 
-        isLockObserverRegistered = true;updateLockState(context);
+            observerContext.getContentResolver().registerContentObserver(
+                Settings.Global.getUriFor(SETTING_KEY_LOCK_APP),
+                false,
+                observer
+            );
+
+            isLockObserverRegistered = true;
+        }
+        updateLockState(observerContext);
     }
 
     private void registerDockObserver(Context context, Object dockController) {
-        if (isDockObserverRegistered) return;
+        if (context == null || dockController == null) return;
+        Context appContext = context.getApplicationContext();
+        final Context observerContext = appContext != null ? appContext : context;
 
-        ContentObserver observer = new ContentObserver(new Handler(context.getMainLooper())) {
-            @Override
-            public void onChange(boolean selfChange) {
-                updateDockVisibility(context, dockController);
+        mDockControllerRef = new WeakReference<>(dockController);
+
+        synchronized (this) {
+            if (!isDockObserverRegistered) {
+                ContentObserver observer = new ContentObserver(new Handler(observerContext.getMainLooper())) {
+                    @Override
+                    public void onChange(boolean selfChange) {
+                        Object controller = mDockControllerRef.get();
+                        if (controller != null) {
+                            updateDockVisibility(observerContext, controller);
+                        }
+                    }
+                };
+
+                observerContext.getContentResolver().registerContentObserver(
+                    Settings.Global.getUriFor(SETTING_KEY_LOCK_APP),
+                    false,
+                    observer
+                );
+
+                isDockObserverRegistered = true;
             }
-        };
-
-        context.getContentResolver().registerContentObserver(
-            Settings.Global.getUriFor(SETTING_KEY_LOCK_APP),
-            false,
-            observer
-        );
-
-        isDockObserverRegistered = true;
-        updateDockVisibility(context, dockController);
+        }
+        updateDockVisibility(observerContext, dockController);
     }
 
     private void updateLockState(Context context) {
@@ -169,10 +190,13 @@ public class LockApp extends BaseHook {
     }
 
     private void updateDockVisibility(Context context, Object dockController) {
+        if (context == null || dockController == null) return;
         try {
             Object stateMachine = callMethod(dockController, "getMDockStateMachine");
             Object windowManager = callMethod(dockController, "getMDockWindowManager");
+            if (stateMachine == null || windowManager == null) return;
             View dockRootView = (View) getObjectField(windowManager, "mDockRootView");
+            if (dockRootView == null) return;
 
             boolean locked = isAppLocked(context);
             callMethod(stateMachine, "notifyPinnedStateChanged", !locked);

@@ -20,44 +20,65 @@ package com.sevtinge.hyperceiler.libhook.rules.home.title;
 
 import com.sevtinge.hyperceiler.libhook.appbase.mihome.HomeBaseHookNew;
 import com.sevtinge.hyperceiler.libhook.appbase.mihome.Version;
-import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
+import java.util.List;
+
+import io.github.libxposed.api.XposedInterface;
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
+import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
 public class DownloadAnimation extends HomeBaseHookNew {
 
     @Version(isPad = false, min = 600000000)
     private void initOS3Hook() {
-        hookAllMethods("com.miui.home.common.utils.DeviceLevelUtils", "needMamlProgressIcon", new IMethodHook() {
-            @Override
-            public void before(HookParam param) {
-                param.setResult(true);
-            }
-        });
-        hookAllMethods("com.miui.home.common.utils.DeviceLevelUtils", "needRemoveDownloadAnimationDevice", new IMethodHook() {
-            @Override
-            public void before(HookParam param) {
-                param.setResult(false);
-            }
-        });
-    }
-
-    @Override
-    public void initBase() {
-        try {
-            hookAllMethods("com.miui.home.launcher.common.DeviceLevelUtils", "needMamlProgressIcon", new IMethodHook() {
+        List<XposedInterface.HookHandle> progressHooks = hookAllMethods(
+            "com.miui.home.common.utils.DeviceLevelUtils",
+            "needMamlProgressIcon",
+            new IMethodHook() {
                 @Override
                 public void before(HookParam param) {
                     param.setResult(true);
                 }
-            });
-            hookAllMethods("com.miui.home.launcher.common.DeviceLevelUtils", "needRemoveDownloadAnimationDevice", new IMethodHook() {
+            }
+        );
+        List<XposedInterface.HookHandle> removeHooks = hookAllMethods(
+            "com.miui.home.common.utils.DeviceLevelUtils",
+            "needRemoveDownloadAnimationDevice",
+            new IMethodHook() {
                 @Override
                 public void before(HookParam param) {
                     param.setResult(false);
                 }
-            });
-        } catch (Exception e) {
+            }
+        );
+        if (progressHooks.isEmpty() && removeHooks.isEmpty()) {
+            initBase();
+        }
+    }
+
+    @Override
+    public void initBase() {
+        List<XposedInterface.HookHandle> progressHooks = hookAllMethods(
+            "com.miui.home.launcher.common.DeviceLevelUtils",
+            "needMamlProgressIcon",
+            new IMethodHook() {
+                @Override
+                public void before(HookParam param) {
+                    param.setResult(true);
+                }
+            }
+        );
+        hookAllMethods(
+            "com.miui.home.launcher.common.DeviceLevelUtils",
+            "needRemoveDownloadAnimationDevice",
+            new IMethodHook() {
+                @Override
+                public void before(HookParam param) {
+                    param.setResult(false);
+                }
+            }
+        );
+        if (progressHooks.isEmpty()) {
             hookAllMethods("com.miui.home.launcher.common.CpuLevelUtils", "needMamlDownload", new IMethodHook() {
                 @Override
                 public void before(HookParam param) {

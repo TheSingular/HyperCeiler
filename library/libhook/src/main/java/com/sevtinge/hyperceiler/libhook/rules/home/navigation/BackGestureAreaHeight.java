@@ -26,6 +26,8 @@ import com.sevtinge.hyperceiler.common.utils.PrefsBridge;
 import com.sevtinge.hyperceiler.libhook.appbase.mihome.HomeBaseHookNew;
 import com.sevtinge.hyperceiler.libhook.appbase.mihome.Version;
 
+import java.lang.reflect.Method;
+
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
 import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 import io.github.lingqiqi5211.ezhooktool.xposed.java.IReplaceHook;
@@ -38,9 +40,9 @@ public class BackGestureAreaHeight extends HomeBaseHookNew {
             @Override
             public void after(final HookParam param) {
                 WindowManager.LayoutParams lp = (WindowManager.LayoutParams) param.getResult();
+                if (lp == null || lp.height <= 0) return;
                 int pct = PrefsBridge.getInt("home_navigation_back_area_height", 60);
                 lp.height = Math.round(lp.height / 100.0f * pct);
-                lp.width = Math.round(lp.width / 100.0f * pct);
                 param.setResult(lp);
             }
         });
@@ -48,8 +50,12 @@ public class BackGestureAreaHeight extends HomeBaseHookNew {
 
     @Override
     public void initBase() {
-        try {   // 适用于5.39.10929+
-            findAndReplaceMethod("com.miui.home.recents.GestureStubView", "updateGestureTouchHeight", new IReplaceHook() {
+        Class<?> gestureStubViewClass = findClassIfExists("com.miui.home.recents.GestureStubView");
+        if (gestureStubViewClass == null) return;
+
+        Method updateGestureTouchHeight = findMethodExactIfExists(gestureStubViewClass, "updateGestureTouchHeight");
+        if (updateGestureTouchHeight != null) {   // 适用于5.39.10929+
+            hookMethod(updateGestureTouchHeight, new IReplaceHook() {
                 @Override
                 public Object replace(HookParam param) {
                     Object obj = param.getThisObject();
@@ -71,15 +77,15 @@ public class BackGestureAreaHeight extends HomeBaseHookNew {
                     return null;
                 }
             });
-        } catch (NoSuchMethodError e) { // 旧版
-            findAndHookMethod("com.miui.home.recents.GestureStubView", "getGestureStubWindowParam", new IMethodHook() {
+        } else { // 旧版
+            findAndHookMethod(gestureStubViewClass, "getGestureStubWindowParam", new IMethodHook() {
                 @Override
                 public void after(final HookParam param) {
                     WindowManager.LayoutParams lp = (WindowManager.LayoutParams) param.getResult();
+                    if (lp == null || lp.height <= 0) return;
                     int pct = PrefsBridge.getInt("home_navigation_back_area_height", 60);
                     if (isPad()) {
                         lp.height = Math.round(lp.height / 100.0f * pct);
-                        lp.width = Math.round(lp.width / 100.0f * pct);
                     } else {
                         lp.height = Math.round(lp.height / 60.0f * pct);
                     }
