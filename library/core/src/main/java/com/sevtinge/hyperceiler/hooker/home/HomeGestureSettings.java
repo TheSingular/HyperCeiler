@@ -26,12 +26,16 @@ import androidx.preference.SwitchPreference;
 import com.sevtinge.hyperceiler.core.R;
 import com.sevtinge.hyperceiler.dashboard.DashboardFragment;
 
+import java.util.Objects;
+
+import fan.preference.DropDownPreference;
 import fan.preference.SeekBarPreferenceCompat;
 
 public class HomeGestureSettings extends DashboardFragment {
 
     SwitchPreference mGestureEnable;
     SwitchPreference mDisableAllGesture;
+    DropDownPreference mBackGestureHaptic;
     SeekBarPreferenceCompat mHighBackArea;
     SeekBarPreferenceCompat mWideBackArea;
     PreferenceCategory mGestureActions;
@@ -45,6 +49,7 @@ public class HomeGestureSettings extends DashboardFragment {
     public void initPrefs() {
         mGestureEnable = findPreference("prefs_key_home_gesture_enable");
         mDisableAllGesture = findPreference("prefs_key_home_navigation_disable_full_screen_back_gesture");
+        mBackGestureHaptic = findPreference("prefs_key_home_gesture_back_haptic");
         mHighBackArea = findPreference("prefs_key_home_navigation_back_area_height");
         mWideBackArea = findPreference("prefs_key_home_navigation_back_area_width");
         mGestureActions = findPreference("prefs_key_home_gesture_actions");
@@ -56,7 +61,12 @@ public class HomeGestureSettings extends DashboardFragment {
         }
 
         if (isPad()) {
+            if (mBackGestureHaptic != null) {
+                setFuncHint(mBackGestureHaptic, 1);
+            }
             setFuncHint(mDisableAllGesture, 1);
+        } else {
+            updateBackGestureHapticSummary(getSharedPreferences().getString("prefs_key_home_gesture_back_haptic", "0"));
         }
 
         mDisableAllGesture.setOnPreferenceChangeListener(
@@ -76,5 +86,25 @@ public class HomeGestureSettings extends DashboardFragment {
                 return true;
             }
         );
+
+        if (mBackGestureHaptic != null && !isPad()) {
+            mBackGestureHaptic.setOnPreferenceChangeListener((preference, newValue) -> {
+                updateBackGestureHapticSummary((String) newValue);
+                return true;
+            });
+        }
+    }
+
+    private void updateBackGestureHapticSummary(String value) {
+        if (mBackGestureHaptic == null) {
+            return;
+        }
+        if (Objects.equals(value, "1")) {
+            mBackGestureHaptic.setSummary(R.string.home_gesture_back_haptic_enhanced_tips);
+        } else if (Objects.equals(value, "2")) {
+            mBackGestureHaptic.setSummary("");
+        } else {
+            mBackGestureHaptic.setSummary(R.string.home_gesture_back_haptic_default_tips);
+        }
     }
 }

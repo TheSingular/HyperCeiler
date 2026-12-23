@@ -39,8 +39,6 @@ import com.sevtinge.hyperceiler.sub.SubPickerActivity;
 
 import java.util.concurrent.ExecutorService;
 
-import fan.preference.DropDownPreference;
-
 public class OtherSettings extends DashboardFragment implements Preference.OnPreferenceChangeListener {
 
     Preference mCleanShareApps;
@@ -50,8 +48,8 @@ public class OtherSettings extends DashboardFragment implements Preference.OnPre
     Preference mClipboardWhitelistApps;
     SwitchPreference mVerifyDisable;
     SwitchPreference mLockApp;
-    SwitchPreference mLockAppSc;
-    DropDownPreference mLockAppScreen;
+    SwitchPreference mLockAppTile;
+    SwitchPreference mLockAppBlockDialog;
     SwitchPreference mLockAppStatus;
     RecommendPreference mRecommend;
     Handler handler;
@@ -70,14 +68,14 @@ public class OtherSettings extends DashboardFragment implements Preference.OnPre
         mClipboardWhitelistApps = findPreference("prefs_key_system_framework_clipboard_whitelist_apps");
         mVerifyDisable = findPreference("prefs_key_system_framework_disable_verify_can_ve_disabled");
         mLockApp = findPreference("prefs_key_system_framework_guided_access");
-        mLockAppSc = findPreference("prefs_key_system_framework_guided_access_sc");
-        mLockAppScreen = findPreference("prefs_key_system_framework_guided_access_screen_int");
+        mLockAppTile = findPreference("prefs_key_system_framework_guided_access_tile");
+        mLockAppBlockDialog = findPreference("prefs_key_system_framework_guided_access_block_dialog");
         mLockAppStatus = findPreference("prefs_key_system_framework_guided_access_status");
 
-        mLockApp.setOnPreferenceChangeListener(this);
-        mLockAppSc.setOnPreferenceChangeListener(this);
-        mLockAppScreen.setOnPreferenceChangeListener(this);
-        mLockAppStatus.setOnPreferenceChangeListener(this);
+        if (mLockApp != null) mLockApp.setOnPreferenceChangeListener(this);
+        if (mLockAppTile != null) mLockAppTile.setOnPreferenceChangeListener(this);
+        if (mLockAppBlockDialog != null) mLockAppBlockDialog.setOnPreferenceChangeListener(this);
+        if (mLockAppStatus != null) mLockAppStatus.setOnPreferenceChangeListener(this);
 
         mAutoStart.setOnPreferenceClickListener(preference -> {
             Intent intent = new Intent(getActivity(), SubPickerActivity.class);
@@ -144,9 +142,11 @@ public class OtherSettings extends DashboardFragment implements Preference.OnPre
         ExecutorService executorService = ThreadPoolManager.getInstance();
         switch (preference.getKey()) {
             case "prefs_key_system_framework_guided_access",
-                 "prefs_key_system_framework_guided_access_status" -> initApp(executorService, () -> AppsTool.killApps("com.miui.home", "com.android.systemui"));
-            case "prefs_key_system_framework_guided_access_sc" -> initApp(executorService, () -> AppsTool.killApps("com.miui.securitycenter"));
-            case "prefs_key_system_framework_guided_access_screen_int" -> initApp(executorService, () -> AppsTool.killApps("com.android.systemui"));
+                 "prefs_key_system_framework_guided_access_status",
+                 "prefs_key_system_framework_guided_access_block_dialog" ->
+                initApp(executorService, () -> AppsTool.killApps("com.miui.home", "com.android.systemui"));
+            case "prefs_key_system_framework_guided_access_tile" ->
+                initApp(executorService, () -> AppsTool.killApps("com.android.systemui"));
         }
         return true;
     }
