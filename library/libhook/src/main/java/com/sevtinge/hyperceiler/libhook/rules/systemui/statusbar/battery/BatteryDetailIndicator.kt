@@ -511,7 +511,10 @@ object BatteryDetailIndicator : BaseHook() {
 
         runCatching {
             nsvCls.declaredMethods.filter {
-                it.name in listOf("onDensityOrFontScaleChanged", "onMiuiThemeChanged") || it.name.startsWith("updateResources")
+                it.name == "onDensityOrFontScaleChanged" ||
+                    it.name == "onMiuiThemeChanged" ||
+                    it.name.startsWith("onMiuiThemeChanged$") ||
+                    it.name.startsWith("updateResources")
             }.createAfterHooks { param ->
                 val nsView = param.thisObject as? View
                 if (nsView != null && ViewHelper.isCustomTextIcon(nsView)) {

@@ -23,6 +23,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 
 import androidx.annotation.NonNull;
@@ -36,10 +37,44 @@ import com.sevtinge.hyperceiler.libhook.appbase.systemui.TileContext;
 import com.sevtinge.hyperceiler.libhook.appbase.systemui.TileState;
 import com.sevtinge.hyperceiler.libhook.appbase.systemui.TileUtils;
 
+import java.lang.ref.WeakReference;
+
+import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
+import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
+
 public class GuidedAccessTile extends TileUtils {
+    private static final String CLASS_COMMAND_QUEUE_CALLBACKS =
+        "com.android.systemui.statusbar.phone.CentralSurfacesCommandQueueCallbacks";
     private static final String SETTING_KEY_LOCK_APP = "key_lock_app";
     private static final String TILE_NAME = "custom_guided_access";
     private static final long ENTER_DELAY_MS = 260L;
+
+    @Nullable
+    private volatile WeakReference<Object> mCommandQueueCallbacksRef;
+
+    @Override
+    public void init() {
+        super.init();
+        Class<?> callbacksClass = findClassIfExists(CLASS_COMMAND_QUEUE_CALLBACKS);
+        if (callbacksClass != null) {
+            hookAllConstructors(callbacksClass, new IMethodHook() {
+                @Override
+                public void after(HookParam param) {
+                    Object instance = param.getThisObject();
+                    if (instance == null) return;
+                    if (mCommandQueueCallbacksRef != null && mCommandQueueCallbacksRef.get() != null) {
+                        try {
+                            if (getIntField(instance, "mDisplayId") != 0) {
+                                return;
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                    mCommandQueueCallbacksRef = new WeakReference<>(instance);
+                }
+            });
+        }
+    }
 
     @NonNull
     @Override
@@ -91,7 +126,7 @@ public class GuidedAccessTile extends TileUtils {
             if (isBlockDialogEnabled()) {
                 startSystemLockTaskMode(targetTaskId);
             } else {
-                showScreenPinningRequest(context, targetTaskId);
+                showScreenPinningRequest(handler, targetTaskId);
             }
             ctx.refreshState();
         };
@@ -147,18 +182,27 @@ public class GuidedAccessTile extends TileUtils {
         }
     }
 
-    private void showScreenPinningRequest(Context context, int taskId) {
-        try {
-            Object statusBar = context.getSystemService("statusbar");
-            if (statusBar != null) {
-                callMethod(statusBar, "showScreenPinningRequest", taskId);
-                return;
-            }
-        } catch (Throwable e) {
-            XposedLog.w(TAG, getPackageName(), "GuidedAccessTile showScreenPinningRequest E: " + e);
+    private void showScreenPinningRequest(Handler mainHandler, int taskId) {
+        Object callbacks = mCommandQueueCallbacksRef != null ? mCommandQueueCallbacksRef.get() : null;
+        if (callbacks == null) {
+            XposedLog.w(TAG, getPackageName(), "GuidedAccessTile CentralSurfacesCommandQueueCallbacks unavailable, fallback");
+            startSystemLockTaskMode(taskId);
+            return;
         }
-        // Fallback keeps tile usable on variants without this hidden API.
-        startSystemLockTaskMode(taskId);
+        Runnable showRequest = () -> {
+            try {
+                callMethod(callbacks, "showScreenPinningRequest", taskId);
+            } catch (Throwable e) {
+                XposedLog.w(TAG, getPackageName(), "GuidedAccessTile showScreenPinningRequest E: " + e);
+                // Fallback keeps tile usable on variants without this method.
+                startSystemLockTaskMode(taskId);
+            }
+        };
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            showRequest.run();
+        } else {
+            mainHandler.post(showRequest);
+        }
     }
 
     private void stopSystemLockTaskMode() {

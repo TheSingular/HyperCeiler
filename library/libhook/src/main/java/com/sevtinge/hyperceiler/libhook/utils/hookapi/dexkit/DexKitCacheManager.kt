@@ -21,6 +21,7 @@ package com.sevtinge.hyperceiler.libhook.utils.hookapi.dexkit
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.os.Build
+import android.os.Process
 import com.sevtinge.hyperceiler.common.log.XposedLog
 import com.sevtinge.hyperceiler.libhook.utils.api.ContextUtils
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.dexkit.DexKitCacheManager.clearAllCache
@@ -230,12 +231,30 @@ internal object DexKitCacheManager {
                     var fallbackError: Throwable? = null
                     try {
                         val systemContext = ContextUtils.getContextNoError(ContextUtils.FlAG_ONLY_ANDROID)
-                        val directory = systemContext?.packageManager
+                        val hcInfo = systemContext?.packageManager
                             ?.getApplicationInfo("com.sevtinge.hyperceiler", 0)
-                            ?.nativeLibraryDir
-                        if (!directory.isNullOrEmpty()) {
-                            System.load("$directory/libdexkit.so")
+                        val directory = hcInfo?.nativeLibraryDir
+                        val extractedLib = if (!directory.isNullOrEmpty()) File(directory, "libdexkit.so") else null
+                        val sourceDir = hcInfo?.sourceDir
+                        if (extractedLib != null && extractedLib.isFile) {
+                            System.load(extractedLib.absolutePath)
                             loaded = true
+                        } else if (!sourceDir.isNullOrEmpty()) {
+                            val abis = (if (Process.is64Bit()) Build.SUPPORTED_64_BIT_ABIS else Build.SUPPORTED_32_BIT_ABIS)
+                                .ifEmpty { Build.SUPPORTED_ABIS }
+                            var lastZipError: UnsatisfiedLinkError? = null
+                            for (abi in abis) {
+                                try {
+                                    System.load("$sourceDir!/lib/$abi/libdexkit.so")
+                                    loaded = true
+                                    break
+                                } catch (zipError: UnsatisfiedLinkError) {
+                                    lastZipError = zipError
+                                }
+                            }
+                            if (!loaded && lastZipError != null) {
+                                throw lastZipError
+                            }
                         }
                     } catch (second: Throwable) {
                         second.addSuppressed(first)

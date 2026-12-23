@@ -28,8 +28,11 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class ShellUtils {
+    private static final long DEFAULT_ROOT_COMMAND_TIMEOUT_MS = 20_000L;
     /**
      * check whether has root permission
      *
@@ -334,6 +337,14 @@ public class ShellUtils {
      * Use this when the caller needs to try several namespace strategies by itself.
      */
     public static CommandResult execRootCommand(String cmd) {
+        return execRootCommand(cmd, DEFAULT_ROOT_COMMAND_TIMEOUT_MS);
+    }
+
+    /**
+     * Execute a command directly in a root shell without imposing a mount namespace,
+     * forcibly terminating the process if it exceeds {@code timeoutMs}.
+     */
+    public static CommandResult execRootCommand(String cmd, long timeoutMs) {
         if (!isSafeCommand(cmd)) {
             return new CommandResult(-1, "Cannot exec this command: Dangerous operation", null);
         }
@@ -341,10 +352,31 @@ public class ShellUtils {
         int result = -1;
         StringBuilder output = new StringBuilder();
         Process process = null;
+        Thread watchdog = null;
+        final AtomicBoolean timedOut = new AtomicBoolean(false);
         try {
             ProcessBuilder builder = new ProcessBuilder("su", "-c", cmd);
             builder.redirectErrorStream(true);
             process = builder.start();
+            final Process running = process;
+            if (timeoutMs > 0) {
+                watchdog = new Thread(() -> {
+                    try {
+                        if (!running.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
+                            timedOut.set(true);
+                            running.destroyForcibly();
+                            try {
+                                running.getInputStream().close();
+                            } catch (IOException ignored) {
+                            }
+                        }
+                    } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                    }
+                }, "ShellUtilsRootTimeout");
+                watchdog.setDaemon(true);
+                watchdog.start();
+            }
             try (BufferedReader reader = new BufferedReader(
                 new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
@@ -359,9 +391,31 @@ public class ShellUtils {
         } catch (IOException e) {
             output.append(e);
         } finally {
-            if (process != null) {
-                process.destroy();
+            if (watchdog != null) {
+                watchdog.interrupt();
             }
+            if (process != null) {
+                try {
+                    process.getInputStream().close();
+                } catch (IOException ignored) {
+                }
+                try {
+                    process.getOutputStream().close();
+                } catch (IOException ignored) {
+                }
+                try {
+                    process.getErrorStream().close();
+                } catch (IOException ignored) {
+                }
+                process.destroyForcibly();
+            }
+        }
+        if (timedOut.get()) {
+            result = -1;
+            if (output.length() > 0 && output.charAt(output.length() - 1) != '\n') {
+                output.append('\n');
+            }
+            output.append("Command timed out after ").append(timeoutMs).append("ms");
         }
         return new CommandResult(result, output.toString(), null);
     }

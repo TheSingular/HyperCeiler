@@ -21,6 +21,8 @@ package com.sevtinge.hyperceiler.libhook.rules.powerkeeper;
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.dexkit.IDexKit;
 
+import org.json.JSONException;
+import org.json.JSONObject;
 import org.luckypray.dexkit.DexKitBridge;
 import org.luckypray.dexkit.query.FindMethod;
 import org.luckypray.dexkit.query.matchers.MethodMatcher;
@@ -77,7 +79,28 @@ public class CustomRefreshRate extends BaseHook {
         hookMethod(mFucSwitchMethod, new IMethodHook() {
             @Override
             public void before(HookParam param) {
-                com.sevtinge.hyperceiler.libhook.base.BaseHook.setObjectField(param.getThisObject(), "mIsCustomFpsSwitch", "true");
+                Object[] args = param.getArgs();
+                if (args != null && args.length > 0) {
+                    String replacement = "{\"fucSwitch\":\"true\"}";
+                    if (args[0] instanceof String raw && !raw.isEmpty()) {
+                        try {
+                            JSONObject json = new JSONObject(raw);
+                            json.put("fucSwitch", "true");
+                            replacement = json.toString();
+                        } catch (JSONException ignored) {
+                            // Fall back to {"fucSwitch":"true"} if input is not valid JSON.
+                        }
+                    }
+                    args[0] = replacement;
+                }
+            }
+
+            @Override
+            public void after(HookParam param) {
+                Class<?> targetClass = param.getThisObject() != null
+                        ? param.getThisObject().getClass()
+                        : mFucSwitchMethod.getDeclaringClass();
+                setStaticObjectField(targetClass, "mIsCustomFpsSwitch", "true");
             }
         });
     }

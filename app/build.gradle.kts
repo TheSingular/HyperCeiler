@@ -87,6 +87,9 @@ android {
             merges += listOf("META-INF/xposed/*")
             excludes += listOf("**")
         }
+        jniLibs {
+            useLegacyPackaging = true
+        }
         dex {
             useLegacyPackaging = true
         }

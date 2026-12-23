@@ -56,27 +56,54 @@ object DisableGestureMonitor : BaseHook() {
 
         val holderClass = findClassIfExists(
             "com.miui.server.input.gesture.MiuiGestureMonitor\$MiuiGestureMonitorHolder"
-        ) ?: return
+        )
+        if (holderClass != null) {
+            val inputMonitorField = runCatching {
+                holderClass.getDeclaredField("mGestureInputMonitor").apply { isAccessible = true }
+            }.getOrNull()
+            val dispatcherField = runCatching {
+                holderClass.getDeclaredField("mGesturePointerEventDispatcher").apply { isAccessible = true }
+            }.getOrNull()
+            val handlerThreadField = runCatching {
+                holderClass.getDeclaredField("mHandlerThread").apply { isAccessible = true }
+            }.getOrNull()
 
+            runCatching {
+                holderClass
+                    .findAllMethods { name("removeMiuiGestureMonitorHolder") }
+                    .createAfterHooks { param ->
+                        releaseHolderResources(param.thisObject, null, dispatcherField, handlerThreadField)
+                    }
+            }
+
+            releaseExistingHolders(holderClass, inputMonitorField, dispatcherField, handlerThreadField)
+        } else {
+            releaseSingletonMonitor(monitorClass)
+        }
+    }
+
+    private fun releaseSingletonMonitor(monitorClass: Class<*>) {
         val inputMonitorField = runCatching {
-            holderClass.getDeclaredField("mGestureInputMonitor").apply { isAccessible = true }
+            monitorClass.getDeclaredField("mGestureInputMonitor").apply { isAccessible = true }
         }.getOrNull()
         val dispatcherField = runCatching {
-            holderClass.getDeclaredField("mGesturePointerEventDispatcher").apply { isAccessible = true }
+            monitorClass.getDeclaredField("mGesturePointerEventDispatcher").apply { isAccessible = true }
         }.getOrNull()
         val handlerThreadField = runCatching {
-            holderClass.getDeclaredField("mHandlerThread").apply { isAccessible = true }
+            monitorClass.getDeclaredField("mHandlerThread").apply { isAccessible = true }
         }.getOrNull()
 
         runCatching {
-            holderClass
-                .findAllMethods { name("removeMiuiGestureMonitorHolder") }
-                .createAfterHooks { param ->
-                    releaseHolderResources(param.thisObject, null, dispatcherField, handlerThreadField)
-                }
+            val singletonField = monitorClass.getDeclaredField("sMiuiGestureMonitor").apply {
+                isAccessible = true
+            }
+            val instance = synchronized(monitorClass) {
+                singletonField.get(null)
+            } ?: return
+            releaseHolderResources(instance, inputMonitorField, dispatcherField, handlerThreadField)
+            runCatching { inputMonitorField?.set(instance, null) }
+            runCatching { dispatcherField?.set(instance, null) }
         }
-
-        releaseExistingHolders(holderClass, inputMonitorField, dispatcherField, handlerThreadField)
     }
 
     private fun releaseExistingHolders(
