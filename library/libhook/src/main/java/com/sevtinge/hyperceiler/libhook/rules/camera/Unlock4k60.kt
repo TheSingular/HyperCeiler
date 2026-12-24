@@ -26,11 +26,11 @@ object Unlock4k60 : BaseHook() {
     override fun useDexKit() = true
 
     override fun initDexKit(): Boolean {
-        isMethod
-        return true
+        return isMethod != null
     }
-    private val isMethod by lazy<Method> {
-        requiredMember("4k60") {
+
+    private val isMethod by lazy<Method?> {
+        optionalMember<Method>("4k60") {
             it.findMethod {
                 matcher {
                     paramCount = 3
@@ -38,12 +38,23 @@ object Unlock4k60 : BaseHook() {
                     usingNumbers(60)
                     addInvoke("Ljava/util/Iterator;->hasNext()Z")
                 }
-            }.single()
+            }.singleOrNull()
+        } ?: optionalMember<Method>("4k60V5") {
+            // Global MiuiCamera 5.3: isSupport60FPS iterates custom FPS ranges without literal 60
+            it.findMethod {
+                matcher {
+                    declaredClass = "com.android.camera.data.data.config.ComponentConfigVideoQuality"
+                    name = "isSupport60FPS"
+                    paramCount = 3
+                    returnType = "boolean"
+                    addInvoke("Ljava/util/Iterator;->hasNext()Z")
+                }
+            }.singleOrNull()
         }
     }
 
     override fun init() {
-        isMethod.createHook {
+        isMethod?.createHook {
             returnConstant(true)
         }
     }
