@@ -27,6 +27,7 @@ import android.os.Handler
 import android.os.PowerManager
 import android.util.ArrayMap
 import android.widget.TextView
+import com.sevtinge.hyperceiler.common.log.XposedLog
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
 import io.github.lingqiqi5211.ezhooktool.core.callMethod
@@ -40,11 +41,14 @@ import io.github.lingqiqi5211.ezhooktool.xposed.dsl.getStaticObjectFieldOrNull
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.setObjectField
 import java.io.BufferedReader
 import java.io.FileReader
+import java.lang.reflect.Method
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 
 object ChargingCVP : BaseHook() {
+    private val updateFailureLogged = AtomicBoolean(false)
     private val showSpacingValue by lazy {
         PrefsBridge.getBoolean("system_ui_lock_screen_show_spacing_value")
     }
@@ -70,7 +74,11 @@ object ChargingCVP : BaseHook() {
                 }
                 if (showSpacingValue) {
                     // 是否更改刷新频率
-                    setShowSpacing(clazzDependency, clazzKeyguardIndicationController, param)
+                    runCatching {
+                        setShowSpacing(clazzDependency, clazzKeyguardIndicationController, param)
+                    }.onFailure {
+                        XposedLog.e(TAG, lpparam.packageName, "ChargingCVP setShowSpacing failed", it)
+                    }
                 }
             }
         }
@@ -90,44 +98,100 @@ object ChargingCVP : BaseHook() {
 
     }
 
+    private fun findUpdateIndicationMethod(clazz: Class<*>): Pair<Method, Int>? {
+        var current: Class<*>? = clazz
+        while (current != null && current != Any::class.java) {
+            current.declaredMethods.firstOrNull { m ->
+                m.name == "updateDeviceEntryIndication" &&
+                    m.parameterTypes.size == 1 &&
+                    m.parameterTypes[0] == Boolean::class.javaPrimitiveType
+            }?.let { method ->
+                method.isAccessible = true
+                return method to 1
+            }
+            current = current.superclass
+        }
+        current = clazz
+        while (current != null && current != Any::class.java) {
+            current.declaredMethods.firstOrNull { m ->
+                m.name == "updateDeviceEntryIndication" &&
+                    m.parameterTypes.size == 2 &&
+                    m.parameterTypes[1] == Boolean::class.javaPrimitiveType
+            }?.let { method ->
+                method.isAccessible = true
+                return method to 2
+            }
+            current = current.superclass
+        }
+        return null
+    }
+
     private fun setShowSpacing(
         clazzDependency: Class<*>,
         clazzKeyguardIndicationController: Class<*>,
         param: HookParam
     ) {
+        val textView = param.thisObject as? TextView ?: return
+        val keyguardIndicationController = runCatching {
+            clazzDependency.callStaticMethod("get", clazzKeyguardIndicationController)
+        }.getOrNull() ?: runCatching {
+            val clazzMiuiStub = findClassIfExists("miui.stub.MiuiStub") ?: return@runCatching null
+            val instanceMiuiStub = clazzMiuiStub.getStaticObjectFieldOrNull("INSTANCE") ?: return@runCatching null
+            val mSysUIProvider = instanceMiuiStub.getObjectFieldOrNull("mSysUIProvider") ?: return@runCatching null
+            val mKeyguardIndicationController =
+                mSysUIProvider.getObjectFieldOrNull("mKeyguardIndicationController") ?: return@runCatching null
+            mKeyguardIndicationController.callMethod("get")
+        }.getOrNull() ?: run {
+            XposedLog.w(TAG, lpparam.packageName, "ChargingCVP: KeyguardIndicationController unavailable, skip refresh")
+            return
+        }
+
         val screenOnOffReceiver = object : BroadcastReceiver() {
             @Volatile
             var detached = false
-            val keyguardIndicationController = runCatching {
-                clazzDependency.callStaticMethod("get", clazzKeyguardIndicationController)!!
-            }.getOrElse {
-                val clazzMiuiStub = findClass("miui.stub.MiuiStub")
-                val instanceMiuiStub =
-                    clazzMiuiStub.getStaticObjectFieldOrNull("INSTANCE")!!
-                val mSysUIProvider =
-                    instanceMiuiStub.getObjectFieldOrNull("mSysUIProvider")!!
-                val mKeyguardIndicationController =
-                    mSysUIProvider.getObjectFieldOrNull("mKeyguardIndicationController")!!
-                mKeyguardIndicationController.callMethod("get")!!
-            }
-            val handler = Handler((param.thisObject as TextView).context.mainLooper)
+            val handler = Handler(textView.context.mainLooper)
             val runnable = object : Runnable {
-                val clazzMiuiDependency =
-                    findClass("com.miui.systemui.MiuiDependency")
-                val clazzMiuiChargeController =
-                    findClass("com.miui.charge.MiuiChargeController")
-                val sDependency =
-                    clazzMiuiDependency.getStaticObjectFieldOrNull("sDependency")!!
-                val mProviders =
-                    sDependency.getObjectFieldOrNull("mProviders") as ArrayMap<*, *>
-                val mMiuiChargeControllerProvider = mProviders[clazzMiuiChargeController]!!
-                val instanceMiuiChargeController = mMiuiChargeControllerProvider
-                        .getObjectFieldOrNull("f$0")!!
-                        .callMethod("get")!!
+                private val clazzMiuiDependency by lazy {
+                    findClassIfExists("com.miui.systemui.MiuiDependency")
+                }
+                private val clazzMiuiChargeController by lazy {
+                    findClassIfExists("com.miui.charge.MiuiChargeController")
+                }
+                private val clazzChargeUtils by lazy {
+                    findClassIfExists("com.miui.charge.ChargeUtils")
+                        ?: findClassIfExists("com.android.keyguard.charge.ChargeUtils")
+                }
+                private var cachedChargeController: Any? = null
+                private var cachedUpdateMethod: Pair<Method, Int>? = null
+                private var updateMethodLookupDone = false
+
+                private fun resolveChargeController(): Any? {
+                    cachedChargeController?.let { return it }
+                    val depClass = clazzMiuiDependency ?: return null
+                    val ctrlClass = clazzMiuiChargeController ?: return null
+                    val controller = runCatching {
+                        depClass.callStaticMethod("get", ctrlClass)
+                    }.getOrNull() ?: runCatching {
+                        val sDependency = depClass.getStaticObjectFieldOrNull("sDependency") ?: return@runCatching null
+                        val mProviders = sDependency.getObjectFieldOrNull("mProviders") as? ArrayMap<*, *>
+                            ?: return@runCatching null
+                        mProviders[ctrlClass]?.getObjectFieldOrNull("f$0")?.callMethod("get")
+                    }.getOrNull()
+                    if (controller != null) {
+                        cachedChargeController = controller
+                    }
+                    return controller
+                }
 
                 override fun run() {
                     if (detached) return
-                    doUpdateForHyperOS()
+                    runCatching {
+                        doUpdateForHyperOS()
+                    }.onFailure {
+                        if (updateFailureLogged.compareAndSet(false, true)) {
+                            XposedLog.e(TAG, lpparam.packageName, "ChargingCVP update failed", it)
+                        }
+                    }
                     if (detached) return
                     val spacing = PrefsBridge.getInt("system_ui_lock_screen_show_spacing", 6).coerceAtLeast(1)
                     handler.postDelayed(
@@ -137,35 +201,53 @@ object ChargingCVP : BaseHook() {
                 }
 
                 fun doUpdateForHyperOS() {
-                    val mBatteryStatus =
-                        instanceMiuiChargeController.getObjectFieldOrNull("mBatteryStatus")!!
-                    val level = mBatteryStatus.getObjectFieldOrNull("level")
-                    val plugged = mBatteryStatus.getObjectFieldOrNull("plugged") as Int
-                    val isPluggedIn =
-                        mBatteryStatus.callMethod("isPluggedIn", plugged)
-                    val mContext =
-                        instanceMiuiChargeController.getObjectFieldOrNull("mContext")
-                    val clazzChargeUtils =
-                        findClass("com.miui.charge.ChargeUtils", lpparam.classLoader)
-                    val chargingHintText =
-                        callStaticMethod(
-                            clazzChargeUtils,
-                            "getChargingHintText",
-                            level,
-                            isPluggedIn,
-                            mContext
-                        )
+                    val chargeController = resolveChargeController() ?: return
+                    val mBatteryStatus = chargeController.getObjectFieldOrNull("mBatteryStatus") ?: return
+                    val level = mBatteryStatus.getObjectFieldOrNull("level") as? Int ?: return
+                    val plugged = mBatteryStatus.getObjectFieldOrNull("plugged") as? Int ?: return
+                    val isPluggedIn = runCatching {
+                        mBatteryStatus.javaClass.callStaticMethod("isPluggedIn", plugged) as? Boolean
+                    }.getOrNull() ?: (plugged == 1 || plugged == 2 || plugged == 4)
+                    if (!isPluggedIn) return
+                    val mContext = chargeController.getObjectFieldOrNull("mContext") ?: textView.context
+                    val chargeUtils = clazzChargeUtils ?: return
+                    val chargingHintText = callStaticMethod(
+                        chargeUtils,
+                        "getChargingHintText",
+                        level,
+                        isPluggedIn,
+                        mContext
+                    ) ?: return
                     keyguardIndicationController.setObjectField("mComputePowerIndication", chargingHintText)
-                    keyguardIndicationController.callMethod(
-                        "updateDeviceEntryIndication",
-                        null,
-                        false
-                    )
+                    if (!updateMethodLookupDone) {
+                        cachedUpdateMethod = findUpdateIndicationMethod(keyguardIndicationController.javaClass)
+                        updateMethodLookupDone = true
+                    }
+                    val (updateMethod, argCount) = cachedUpdateMethod ?: run {
+                        if (updateFailureLogged.compareAndSet(false, true)) {
+                            XposedLog.w(
+                                TAG,
+                                lpparam.packageName,
+                                "ChargingCVP: updateDeviceEntryIndication method not found on ${keyguardIndicationController.javaClass.name}"
+                            )
+                        }
+                        return
+                    }
+                    if (argCount == 1) {
+                        updateMethod.invoke(keyguardIndicationController, false)
+                    } else {
+                        val firstArg = if (updateMethod.parameterTypes[0] == Boolean::class.javaPrimitiveType) {
+                            false
+                        } else {
+                            null
+                        }
+                        updateMethod.invoke(keyguardIndicationController, firstArg, false)
+                    }
                 }
             }
 
             init {
-                if (((param.thisObject as TextView).context.getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive) {
+                if ((textView.context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive == true) {
                     handler.post(runnable)
                 }
             }
@@ -185,7 +267,6 @@ object ChargingCVP : BaseHook() {
             }
         }
 
-        val textView = param.thisObject as TextView
         val appContext = textView.context.applicationContext ?: textView.context
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
