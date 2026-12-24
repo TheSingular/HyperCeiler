@@ -27,11 +27,11 @@ object UnlockSuperHighQuality : BaseHook() {
     override fun useDexKit() = true
 
     override fun initDexKit(): Boolean {
-        unlockMethod
-        return true
+        return unlockMethod != null
     }
-    private val unlockMethod by lazy<Method> {
-        requiredMember("SuperHighQuality") {
+
+    private val unlockMethod by lazy<Method?> {
+        optionalMember<Method>("SuperHighQuality") {
             it.findMethod {
                 matcher {
                     addCaller {
@@ -47,12 +47,31 @@ object UnlockSuperHighQuality : BaseHook() {
                     paramCount = 0
                     returnType = "boolean"
                 }
-            }.single()
+            }.singleOrNull()
+        } ?: optionalMember<Method>("SuperHighQualityV5") {
+            // Global MiuiCamera 5.3: CameraSettings#getEncodingQuality(boolean) takes 1 boolean param
+            it.findMethod {
+                matcher {
+                    addCaller {
+                        declaredClass {
+                            usingEqStrings("pref_camera_jpegquality_key")
+                        }
+                        modifiers = Modifier.STATIC or Modifier.PUBLIC
+                        paramCount = 1
+                        paramTypes("boolean")
+
+                        addInvoke("Landroid/content/res/Resources;->getString(I)Ljava/lang/String;")
+                    }
+
+                    paramCount = 0
+                    returnType = "boolean"
+                }
+            }.singleOrNull()
         }
     }
 
     override fun init() {
-        unlockMethod.createHook {
+        unlockMethod?.createHook {
             returnConstant(true)
         }
     }

@@ -31,14 +31,25 @@ object UnlockLeica : BaseHook() {
     override fun useDexKit() = true
 
     override fun initDexKit(): Boolean {
-        if (is60Camera) {
-            unlockMethod1
+        return if (is60Camera) {
+            val m1 = unlockMethod1
+            val m3 = unlockMethod3
+            val m4 = if (m3 != null) unlockMethod4 else emptyList()
+            m1 != null || m3 != null || m4.isNotEmpty()
         } else {
-            unlockMethod2
+            val m2 = unlockMethod2
+            val hasGlobal5x = if (m2 == null) {
+                val cvSupport = themeCvSupport
+                val cvName = themeCvName
+                val cvType = themeCvType
+                (cvSupport != null && cvName != null) || cvType != null
+            } else {
+                false
+            }
+            val m3 = unlockMethod3
+            val m4 = if (m3 != null) unlockMethod4 else emptyList()
+            m2 != null || hasGlobal5x || m3 != null || m4.isNotEmpty()
         }
-        unlockMethod3
-        unlockMethod4
-        return true
     }
 
     // 这破玩意写了十几个小时，得出的结论是，跨一个大版本就需要改一下特征点
@@ -59,8 +70,8 @@ object UnlockLeica : BaseHook() {
         getPackageVersionCode(lpparam) >= 670000000
     }
 
-    private val unlockMethod1 by lazy<Method> {
-        requiredMember("uM1") {
+    private val unlockMethod1 by lazy<Method?> {
+        optionalMember<Method>("uM1") {
             // 6.x
             // 6.2 已合并方法，所以改回最初改颜色的方法
             it.findMethod {
@@ -86,15 +97,15 @@ object UnlockLeica : BaseHook() {
                     returnType = "int"
                 }
                 // 因为不知道为什么 DexKit 用 addCaller 筛不出 boolean E6.d.k1() 这种没有 modifiers 的方法，就只能这么写了
-            }.single().invokes.last { get ->
+            }.singleOrNull()?.invokes?.lastOrNull { get ->
                 get.returnType?.name == "boolean" && get.paramCount == 0
             }
         }
     }
 
-    private val unlockMethod2 by lazy<Method> {
-        requiredMember("uM2") {
-            // 5.x
+    private val unlockMethod2 by lazy<Method?> {
+        optionalMember<Method>("uM2") {
+            // 5.x (CN themeCustomize path)
             it.findMethod {
                 matcher {
                     addCaller {
@@ -111,12 +122,64 @@ object UnlockLeica : BaseHook() {
                     }
                     returnType = "int"
                 }
-            }.last()
+            }.lastOrNull()
         }
     }
 
-    private val unlockMethod3 by lazy<Method> {
-        requiredMember("uM3") {
+    private val themeCvSupport by lazy<Method?> {
+        // Global MiuiCamera 5.3: MiThemeCompat.<clinit> feature flag gate
+        optionalMember<Method>("uMG5_themeCV") {
+            it.findMethod {
+                matcher {
+                    addCaller {
+                        declaredClass = "com.android.camera2.compat.theme.MiThemeCompat"
+                        name = "<clinit>"
+                    }
+                    paramCount = 0
+                    returnType = "boolean"
+                }
+            }.singleOrNull()
+        }
+    }
+
+    private val themeCvName by lazy<Method?> {
+        val support = themeCvSupport ?: return@lazy null
+        // Global MiuiCamera 5.3: MiThemeCompat.getImpl() theme class suffix
+        optionalMember<Method>("uMG5_themeName") {
+            it.findMethod {
+                matcher {
+                    declaredClass = support.declaringClass.name
+                    addCaller {
+                        declaredClass = "com.android.camera2.compat.theme.MiThemeCompat"
+                        name = "getImpl"
+                    }
+                    paramCount = 0
+                    returnType = "java.lang.String"
+                }
+            }.singleOrNull()
+        }
+    }
+
+    private val themeCvType by lazy<Method?> {
+        val support = themeCvSupport ?: return@lazy null
+        // Global MiuiCamera 5.3: CameraSettings.getCvType() CV style feature gate
+        optionalMember<Method>("uMG5_cvType") {
+            it.findMethod {
+                matcher {
+                    declaredClass = support.declaringClass.name
+                    addCaller {
+                        declaredClass = "com.android.camera.CameraSettings"
+                        name = "getCvType"
+                    }
+                    paramCount = 0
+                    returnType = "boolean"
+                }
+            }.singleOrNull()
+        }
+    }
+
+    private val unlockMethod3 by lazy<Method?> {
+        optionalMember<Method>("uM3") {
             if (is60Camera) {
                 // 6.x
                 it.findMethod {
@@ -133,7 +196,7 @@ object UnlockLeica : BaseHook() {
                         returnType = "boolean"
                         paramCount = 0
                     }
-                }.single()
+                }.singleOrNull()
             } else {
                 // 5.x
                 it.findMethod {
@@ -154,27 +217,28 @@ object UnlockLeica : BaseHook() {
                             returnType = "boolean"
                         }
                     }
-                }.single()
+                }.singleOrNull()
             }
         }
     }
 
     private val unlockMethod4 by lazy<List<Method>> {
+        val m3 = unlockMethod3 ?: return@lazy emptyList()
         // 你家最缺德的 ku 就要查重写方法了
-        requiredMemberList("uML4") {
+        optionalMemberList("uML4") {
             it.findMethod {
                 matcher {
-                    name = unlockMethod3.name
+                    name = m3.name
                     returnType = "boolean"
                     paramCount = 0
 
                     declaredClass {
-                       anyOf {
-                         add { superClass = unlockMethod3.declaringClass.name }
-                         add { superClass { superClass = unlockMethod3.declaringClass.name } }
-                         add { superClass { superClass { superClass = unlockMethod3.declaringClass.name } } }
-                      }
-                   }
+                        anyOf {
+                            add { superClass = m3.declaringClass.name }
+                            add { superClass { superClass = m3.declaringClass.name } }
+                            add { superClass { superClass { superClass = m3.declaringClass.name } } }
+                        }
+                    }
                 }
             }
         }
@@ -182,32 +246,57 @@ object UnlockLeica : BaseHook() {
 
     override fun init() {
         if (is60Camera) {
-            unlockMethod1.createHook {
+            unlockMethod1?.createHook {
                 returnConstant(true)
             }
         } else {
-            unlockMethod2.createHook {
-                returnConstant(0)
+            val m2 = unlockMethod2
+            if (m2 != null) {
+                m2.createHook {
+                    returnConstant(0)
+                }
+            } else {
+                val cvSupport = themeCvSupport
+                val cvName = themeCvName
+                // Hook gate and class name together to prevent MiThemeCompat.IMPL from resolving to null
+                if (cvSupport != null && cvName != null) {
+                    cvSupport.createHook {
+                        returnConstant(true)
+                    }
+                    cvName.createHook {
+                        returnConstant("cv.MiThemeCompatCV")
+                    }
+                }
+                themeCvType?.createHook {
+                    returnConstant(true)
+                }
             }
         }
 
-        unlockMethod3.createHook {
-            returnConstant(true)
-        }
+        val m3 = unlockMethod3
+        if (m3 != null) {
+            m3.createHook {
+                returnConstant(true)
+            }
 
-        unlockMethod3.declaringClass.findMethod {
-            name(unlockMethod3.name.decrementLetters())
-        }.createHook {
-            XposedLog.d(
-                TAG,
-                packageName,
-                "uM3: ${unlockMethod3.name}, uM3-1: ${unlockMethod3.name.decrementLetters()}"
-            )
-            returnConstant(true)
-        }
+            runCatching {
+                m3.declaringClass.findMethod {
+                    name(m3.name.decrementLetters())
+                }.createHook {
+                    XposedLog.d(
+                        TAG,
+                        packageName,
+                        "uM3: ${m3.name}, uM3-1: ${m3.name.decrementLetters()}"
+                    )
+                    returnConstant(true)
+                }
+            }.onFailure {
+                XposedLog.w(TAG, packageName, "Skip sibling hook for uM3: ${m3.name}", it)
+            }
 
-        unlockMethod4.createHooks {
-            returnConstant(true)
+            unlockMethod4.createHooks {
+                returnConstant(true)
+            }
         }
     }
 
